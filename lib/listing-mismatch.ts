@@ -138,3 +138,27 @@ export function cleanDoubts(ds: ListingDoubt[] | undefined): ListingDoubt[] {
     }))
     .filter((d) => d.field && !/^brand$/i.test(d.field) && d.options.length >= 2);
 }
+
+/**
+ * The seller picked the value the listing already has everywhere: the field
+ * says it, and the title and the description name none of the other choices.
+ * Then the question is simply closed, with no AI call — free and instant
+ * (29 Nov 2026: a Pandora ring asked Main Stone "Cubic Zirconia or Diamond?"
+ * while Main Stone already said Cubic Zirconia and the title said CZ; Apply
+ * paid the AI to change nothing, and that call failed).
+ */
+export function alreadySettled(l: ListingResult, field: string, choice: string[], options: string[]): boolean {
+  if (choice.length !== 1) return false;
+  const pick = choice[0].trim().toLowerCase();
+  if (!pick || specific(l, field).trim().toLowerCase() !== pick) return false;
+  if (/^metal$/i.test(field)) {
+    const base = specific(l, "Base Metal").trim().toLowerCase();
+    if (base && base !== pick) return false;
+  }
+  const text = ` ${l.title ?? ""}\n${l.description ?? ""} `.toLowerCase();
+  const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return options
+    .map((o) => o.trim().toLowerCase())
+    .filter((o) => o && o !== pick && !pick.includes(o))
+    .every((o) => !new RegExp(`(?<![\\p{L}\\p{N}])${esc(o)}(?![\\p{L}\\p{N}])`, "iu").test(text));
+}

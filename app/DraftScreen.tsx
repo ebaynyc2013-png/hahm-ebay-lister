@@ -10,7 +10,7 @@ import { downloadFile, listingsToCsv, listingsToJson } from "@/lib/export";
 import { showPacific } from "@/lib/pacific-time";
 import type { EbayAccountInfo, ItemGroup, ListingResult, Photo } from "@/lib/types";
 import { DraftCard, fieldAnchor } from "./DraftCard";
-import { allDoubts } from "@/lib/listing-mismatch";
+import { allDoubts, alreadySettled } from "@/lib/listing-mismatch";
 import { settleStatement } from "@/lib/statement";
 import { requestText } from "@/lib/text-dialog";
 import { reviseListing, showCost } from "./reviseClient";
@@ -326,6 +326,16 @@ function DoubtsBox({
     const choice = picked[field] ?? [];
     if (!choice.length) return;
     if (/^statement$/i.test(field)) return applyStatement(field, /^y/i.test(choice[0].trim()));
+    // Already so everywhere: close the question, no AI call (29 Nov 2026).
+    const asked = doubts.find((d) => d.field === field);
+    if (alreadySettled(l, field, choice, asked?.options ?? [])) {
+      onEdit(g.id, {
+        doubts: (l.doubts ?? []).filter((d) => d.field.toLowerCase() !== field.toLowerCase()),
+        doubts_resolved: [...new Set([...(l.doubts_resolved ?? []), field])],
+      });
+      setMsg({ text: `${field} is already ${choice[0]} everywhere — nothing to change · free` });
+      return;
+    }
     const facts =
       choice.length === 1
         ? `${field}: ${choice[0]}. Use exactly this in the item specifics, the title and the description.`

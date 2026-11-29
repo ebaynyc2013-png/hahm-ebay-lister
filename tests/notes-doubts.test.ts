@@ -128,3 +128,29 @@ describe('the inch mark format (12 Nov 2026): Approximately 13.5"H x 16.5"W x 6.
     expect(sellerTextSupports("1.5 in", aspect, { description: 'T\n\nLength: Approximately 1.5" (3.8 cm)' })).toBe(true);
   });
 });
+
+describe("Apply on a value the listing already has: closed free, no AI (29 Nov 2026)", () => {
+  const ring = (): ListingResult =>
+    ({
+      title: "Pandora Radiant Elegance Sterling Silver Clear CZ Cluster Ring Size 7.5",
+      description: "Pandora Radiant Elegance Sterling Silver Clear CZ Cluster Ring Size 7.5\n\nMaterial: Sterling silver with clear cubic zirconia.",
+      item_specifics: { "Main Stone": "Cubic Zirconia", Metal: "Sterling Silver" },
+    }) as unknown as ListingResult;
+  it("the Pandora ring: Main Stone already Cubic Zirconia, no Diamond anywhere", async () => {
+    const { alreadySettled } = await import("@/lib/listing-mismatch");
+    expect(alreadySettled(ring(), "Main Stone", ["Cubic Zirconia"], ["Cubic Zirconia", "Diamond"])).toBe(true);
+  });
+  it("still asks the AI when the other choice is named, the field differs, or two are picked", async () => {
+    const { alreadySettled } = await import("@/lib/listing-mismatch");
+    const l = ring();
+    l.description += "\n\nDiamond-like sparkle.";
+    expect(alreadySettled(l, "Main Stone", ["Cubic Zirconia"], ["Cubic Zirconia", "Diamond"])).toBe(false);
+    expect(alreadySettled(ring(), "Main Stone", ["Diamond"], ["Cubic Zirconia", "Diamond"])).toBe(false);
+    expect(alreadySettled(ring(), "Main Stone", ["Cubic Zirconia", "Diamond"], ["Cubic Zirconia", "Diamond"])).toBe(false);
+  });
+  it("Metal: Base Metal must agree too", async () => {
+    const { alreadySettled } = await import("@/lib/listing-mismatch");
+    const l = { title: "Brass Earrings", description: "Brass Earrings", item_specifics: { Metal: "Brass", "Base Metal": "Copper" } } as unknown as ListingResult;
+    expect(alreadySettled(l, "Metal", ["Brass"], ["Brass", "Bronze"])).toBe(false);
+  });
+});
