@@ -60,3 +60,10 @@ describe("the title uses its room for true words", () => {
     expect(buildProfiledAnalysisPrompt("auto")).toContain("do not leave room unused that a TRUE search word would fill");
   });
 });
+
+describe("the online search uses Sonnet (the seller, 29 Nov 2026)", () => {
+  it("not the small model that matched the wrong ring", async () => {
+    const { readFileSync } = await import("node:fs");
+    expect(readFileSync("app/api/lookup/route.ts", "utf8")).toContain('LOOKUP_MODEL = "claude-sonnet-4-6"');
+  });
+});

@@ -11,9 +11,11 @@ import { parseDraftListing, routerImagesSchema } from "@/lib/validation";
 
 export const maxDuration = 120;
 
-// The small model (the seller, 13 Nov 2026): most of a search's cost is the
-// found pages it reads, and it reads them for a third of the mid model's price.
-const LOOKUP_MODEL = "claude-haiku-4-5";
+// The mid model (the seller, 29 Nov 2026: "давай пока Sonnet"). The small
+// model (13 Nov) read pages for a third of the price but matched the wrong
+// item: a Pandora Radiant Elegance ring was "found" as another model and its
+// facts written in. To be compared with Opus later.
+const LOOKUP_MODEL = "claude-sonnet-4-6";
 const MAX_SEARCHES = 3;
 const MAX_PHOTOS = 4;
 
