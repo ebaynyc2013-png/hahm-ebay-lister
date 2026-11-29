@@ -54,20 +54,12 @@ export const AI_LISTING_SCHEMA = {
     aesthetics: strings,
     // A statement piece or not — only by a measurement (the seller's rule,
     // 15 Nov 2026), and before the title: it decides the words the title,
-    // the description and the tags may use.
-    statement: {
-      type: "object",
-      additionalProperties: false,
-      properties: {
-        answer: { type: "string", enum: ["yes", "no", "unsure", "not_jewelry"] },
-        measure: string,
-      },
-      required: ["answer", "measure"],
-    },
-    // Which side of the item each photo shows, and where each detail named in
-    // the listing is — written before the title, so the place of a detail
-    // comes from the photos that show it (1 Nov 2026: tape on the back panels
-    // went out as "Side Trim"). The program checks one against the other.
+    // the description and the tags may use. Two plain strings, checked by the
+    // program: a nested object with a list of answers made the whole answer
+    // form too large for Anthropic ("The compiled grammar is too large"), and
+    // every listing on the test copy was refused (29 Nov 2026).
+    statement_answer: string,
+    statement_measure: string,
     photo_views: {
       type: "array",
       items: {
@@ -153,7 +145,8 @@ export const AI_LISTING_SCHEMA = {
     "measurements",
     "key_features",
     "aesthetics",
-    "statement",
+    "statement_answer",
+    "statement_measure",
     "photo_views",
     "detail_places",
     "vintage",
@@ -180,7 +173,8 @@ export const FACTS_BEFORE_TITLE = [
   "material",
   "condition",
   "aesthetics",
-  "statement",
+  "statement_answer",
+  "statement_measure",
   "photo_views",
   "detail_places",
   "vintage",
