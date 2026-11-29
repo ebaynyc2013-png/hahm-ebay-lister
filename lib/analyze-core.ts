@@ -228,11 +228,7 @@ export function finishListing(text: string, ctx: FinishContext): ListingResult {
   const listing = parseDraftListing({
     ...raw,
     vintage: vintageFromAnalysis(raw.vintage),
-    statement: statementFromAnalysis(
-      raw.statement_answer !== undefined
-        ? { answer: raw.statement_answer, measure: raw.statement_measure }
-        : raw.statement,
-    ),
+    statement: statementFromAnalysis(raw.statement),
     item_specifics: Object.fromEntries(
       supported.map((s: any) => [s.name, s.value]),
     ),

@@ -47,19 +47,19 @@ export const AI_LISTING_SCHEMA = {
       ],
     },
     condition_notes: string,
-    measurements: { type: "string", enum: [""] },
     key_features: strings,
     // Named style aesthetics the item genuinely shows — the words buyers
     // browse by. Empty is a normal answer for a plain item.
     aesthetics: strings,
     // A statement piece or not — only by a measurement (the seller's rule,
     // 15 Nov 2026), and before the title: it decides the words the title,
-    // the description and the tags may use. Two plain strings, checked by the
-    // program: a nested object with a list of answers made the whole answer
-    // form too large for Anthropic ("The compiled grammar is too large"), and
-    // every listing on the test copy was refused (29 Nov 2026).
-    statement_answer: string,
-    statement_measure: string,
+    // the description and the tags may use. ONE plain string, "answer:
+    // measure", read by the program. The answer form is at Anthropic's size
+    // limit: a nested object with a list of answers, and then even two extra
+    // strings, were refused ("The compiled grammar is too large") and every
+    // listing on the test copy failed (29 Nov 2026). The old "measurements"
+    // field, always empty, was taken out to make room.
+    statement: string,
     photo_views: {
       type: "array",
       items: {
@@ -142,11 +142,9 @@ export const AI_LISTING_SCHEMA = {
     "material",
     "condition",
     "condition_notes",
-    "measurements",
     "key_features",
     "aesthetics",
-    "statement_answer",
-    "statement_measure",
+    "statement",
     "photo_views",
     "detail_places",
     "vintage",
@@ -173,8 +171,7 @@ export const FACTS_BEFORE_TITLE = [
   "material",
   "condition",
   "aesthetics",
-  "statement_answer",
-  "statement_measure",
+  "statement",
   "photo_views",
   "detail_places",
   "vintage",

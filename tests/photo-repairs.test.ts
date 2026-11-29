@@ -199,7 +199,8 @@ it("photo-only output cannot claim a new sale condition or tape measurements", a
       c.startsWith("NEW"),
     ),
   ).toBe(false);
-  expect(AI_LISTING_SCHEMA.properties.measurements.enum).toEqual([""]);
+  // No measurements field at all now (29 Nov 2026): the AI cannot write one.
+  expect("measurements" in AI_LISTING_SCHEMA.properties).toBe(false);
 });
 
 it("rejects relaxed-search apparel sizes and possessive false matches", async () => {

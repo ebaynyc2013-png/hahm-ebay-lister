@@ -115,9 +115,9 @@ It IS a statement piece when a measurement shows any one of these:
 - a pendant without a big stone 1.5" (3.8 cm) or longer;
 - earrings without a big stone at least 2" (5.1 cm) long AND at least 1/2" (1.3 cm) wide.
 A long chain or cord of about 30" or more with a big pendant is a hint, never proof: it still needs one of the measurements above. Statement pieces are common in fashion jewellery, rarer in men's jewellery, and children's jewellery is almost never one.
-Answer "statement_answer" before the title with exactly one of these words — yes, no, unsure, not_jewelry — and "statement_measure" with the measurement:
-- "yes" — a measurement above shows it; "statement_measure" says which and where from ("ruler, photo 4: pendant 2.25 in long").
-- "no" — measured below every threshold, or plainly small (a thin band, a small charm, studs, a fine chain); "statement_measure" gives the measurement, or "".
+Answer "statement" before the title: one of these words — yes, no, unsure, not_jewelry — then a colon and the measurement ("yes: ruler, photo 4: pendant 2.25 in long", "no: ring band 2 mm wide", "not_jewelry:"):
+- "yes" — a measurement above shows it; after the colon say which and where from.
+- "no" — measured below every threshold, or plainly small (a thin band, a small charm, studs, a fine chain); after the colon the measurement, or nothing.
 - "unsure" — nothing measures it and it may be big. The program asks the seller "Statement? Yes / No"; do not add a doubt about it yourself.
 - "not_jewelry" — the item is not jewellery.
 When the answer is "yes": eBay's Style may take Statement; one of the two what-the-item-is hashtags is the statement one ("#statementnecklace", "#statementring") and one Etsy tag is "statement necklace"; the opening sentence may come from one of her phrases marked "statement pieces only".
@@ -310,7 +310,7 @@ The seller's phrases (jewellery and the rest, not clothing, shoes or bags):
 - Never carry over a fact that is not true of this item. A phrase that names Tiffany, a collection, a designer, a price, a retail price, a stone, a metal, a karat, a measurement or an era: drop or replace that fact with this item's own, or choose another phrase. A plain ring never becomes "Tiffany", a gold-tone piece never becomes "18 karat gold".
 - The seller's opinions may stay as opinions: "looks a lot more expensive than it cost", "perfect for a date night", "dress up your jeans and tees".
 - A gemstone line (what a stone is believed to do) only for a stone a label or the seller's note names — never for a stone recognised by its look — and always as a belief: "is believed to", "is said to".
-- Her phrases carry a size mark (STATEMENT PIECES): "statement pieces only" — only when "statement_answer" is "yes"; "not for statement pieces" — never then; no mark — any size. A small piece never gets a big-piece phrase ("throw on this bold necklace", "a big chunky ring").
+- Her phrases carry a size mark (STATEMENT PIECES): "statement pieces only" — only when "statement" is "yes"; "not for statement pieces" — never then; no mark — any size. A small piece never gets a big-piece phrase ("throw on this bold necklace", "a big chunky ring").
 - Put the id of the phrase you used in "style_phrase_id" ("" if none was supplied).
 
 SECTION ORDER — always this order, the same in every listing, so a buyer on a phone finds each thing in the same place. Leave out a section that has nothing true to say; never move one.

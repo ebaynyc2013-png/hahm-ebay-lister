@@ -87,20 +87,22 @@ describe("rotation: phrases any piece may take, and a few for statement pieces b
 describe("the writer answers statement before the title", () => {
   it("in the answer form, before the title, required", () => {
     const order = Object.keys(AI_LISTING_SCHEMA.properties);
-    for (const f of ["statement_answer", "statement_measure"]) {
-      expect(order.indexOf(f)).toBeLessThan(order.indexOf("title"));
-      expect(FACTS_BEFORE_TITLE).toContain(f);
-      expect(AI_LISTING_SCHEMA.required).toContain(f);
-    }
+    expect(order.indexOf("statement")).toBeLessThan(order.indexOf("title"));
+    expect(FACTS_BEFORE_TITLE).toContain("statement");
+    expect(AI_LISTING_SCHEMA.required).toContain("statement");
   });
-  it("two plain strings, no nested object or list of answers: Anthropic refused the form as too large (29 Nov 2026)", async () => {
+  it("one plain string, read by the program: the answer form is at Anthropic's size limit (29 Nov 2026)", async () => {
     const props = AI_LISTING_SCHEMA.properties as Record<string, Record<string, unknown>>;
-    expect(props.statement).toBeUndefined();
-    expect(props.statement_answer).toEqual({ type: "string" });
-    expect(props.statement_measure).toEqual({ type: "string" });
+    expect(props.statement).toEqual({ type: "string" });
+    expect(props.measurements).toBeUndefined();
+    // No bigger than the form the working version uses (it wrote a ring that day).
+    expect(Object.keys(props).length).toBeLessThanOrEqual(30);
     const { statementFromAnalysis } = await import("@/lib/statement");
-    expect(statementFromAnalysis({ answer: " Yes ", measure: "ruler, photo 4" })).toEqual({ answer: "yes", measure: "ruler, photo 4" });
-    expect(statementFromAnalysis({ answer: "maybe", measure: "" })).toBeUndefined();
+    expect(statementFromAnalysis("yes: ruler, photo 4: pendant 2.25 in long")).toEqual({ answer: "yes", measure: "ruler, photo 4: pendant 2.25 in long" });
+    expect(statementFromAnalysis(" No : ring band 2 mm")).toEqual({ answer: "no", measure: "ring band 2 mm" });
+    expect(statementFromAnalysis("not_jewelry:")).toEqual({ answer: "not_jewelry", measure: "" });
+    expect(statementFromAnalysis("maybe: big")).toBeUndefined();
+    expect(statementFromAnalysis({ answer: "yes", measure: "x" })).toEqual({ answer: "yes", measure: "x" });
   });
   it("the rules carry her thresholds, measured only, and never in the title", () => {
     const p = buildProfiledAnalysisPrompt("auto");

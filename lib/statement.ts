@@ -26,6 +26,12 @@ const BIG_IN_TAG = /statement|bold|chunky|over-?sized|massive/i;
 
 /** The writer's answer, tidied; nothing usable — no answer at all. */
 export function statementFromAnalysis(raw: unknown): StatementInfo | undefined {
+  // The answer form gives one string, "yes: ruler, photo 4: 2.25 in"
+  // (29 Nov 2026); an object { answer, measure } is still read.
+  if (typeof raw === "string") {
+    const at = raw.indexOf(":");
+    raw = at < 0 ? { answer: raw, measure: "" } : { answer: raw.slice(0, at), measure: raw.slice(at + 1) };
+  }
   const r = (raw ?? {}) as { answer?: unknown; measure?: unknown };
   const answer = String(r.answer ?? "").trim().toLowerCase();
   if (!(STATEMENT_ANSWERS as readonly string[]).includes(answer)) return undefined;
