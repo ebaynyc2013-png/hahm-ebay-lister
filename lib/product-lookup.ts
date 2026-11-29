@@ -185,7 +185,7 @@ export function lookupFacts(r: ProductLookup): string {
     r.model_name && `Model / style name: ${r.model_name}`,
     r.material && `Material and composition: ${r.material}`,
     r.dimensions &&
-      `Measurements: ${r.dimensions} — write them in the listing's own measurement format (inches with the mark ", rounded to the nearest quarter, height first, centimetres in brackets)`,
+      `Measurements: ${r.dimensions} — write them in the listing's own measurement format (inches with the mark ", rounded to the nearest quarter, height first, centimetres in brackets; under 1 inch two decimals and the page's own millimetres: 8 mm → 0.31\" (8 mm))`,
     r.country && `Country of manufacture: ${r.country}`,
     ...(r.other_facts ?? []).map((f) => `Also: ${f}`),
     // A plain colour ("Silver") is no name of the maker's own: "Color:

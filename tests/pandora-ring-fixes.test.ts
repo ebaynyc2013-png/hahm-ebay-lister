@@ -67,3 +67,25 @@ describe("the online search uses Sonnet (the seller, 29 Nov 2026)", () => {
     expect(readFileSync("app/api/lookup/route.ts", "utf8")).toContain('LOOKUP_MODEL = "claude-sonnet-4-6"');
   });
 });
+
+describe("sizes under 1 inch: two decimals, millimetres from the real measurement (29 Nov 2026)", () => {
+  it("the writer, the update and the online facts all carry the rule", async () => {
+    const { REVISE_RULES } = await import("@/lib/revise");
+    expect(buildProfiledAnalysisPrompt("auto")).toContain('"Ring top: Approximately 0.31" (8 mm)"');
+    expect(REVISE_RULES).toContain('"Ring top: Approximately 0.31" (8 mm)"');
+    const f = lookupFacts({
+      status: "found",
+      source: { site: "Pandora Official", title: "t", url: "https://ca.pandora.net/x" },
+      dimensions: "8mm high, 2mm wide",
+    });
+    expect(f).toContain('8 mm → 0.31" (8 mm)');
+  });
+  it("an eBay field without a list gets 0.31 in, not 0.25 in", async () => {
+    const { applyMeasuredDimensions } = await import("@/lib/listing-defaults");
+    const aspects: Record<string, string[]> = {};
+    applyMeasuredDimensions(aspects, [{ name: "Item Width", values: [] }], {
+      description: 'T\n\nMeasurements: Approximately 0.31"W x 0.08"D (8 W x 2 D mm)',
+    } as never);
+    expect(aspects["Item Width"]).toEqual(["0.31 in"]);
+  });
+});

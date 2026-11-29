@@ -382,7 +382,8 @@ export function applyMeasuredDimensions(
     if (n === undefined || !(n > 0)) continue;
     for (const field of meta.filter((a) => re.test(a.name))) {
       if (aspects[field.name]?.some((v) => v.trim())) continue;
-      let value = `${Math.round(n * 4) / 4} in`;
+      // Under 1 inch, two decimals: a quarter would turn 0.31 into 0.25 (29 Nov 2026).
+      let value = `${n < 1 ? Math.round(n * 100) / 100 : Math.round(n * 4) / 4} in`;
       const listed = field.values
         .map((v) => ({ v, n: Number(v.match(/^\s*(\d+(?:\.\d+)?)\s*in\b/i)?.[1]) }))
         .filter((x) => Number.isFinite(x.n));
