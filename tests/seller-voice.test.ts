@@ -98,7 +98,9 @@ describe("Style instead of Type, without the brand again (28 Oct 2026)", () => {
   it("tells the model the same", async () => {
     const { buildProfiledAnalysisPrompt } = await import("@/lib/prompts");
     const prompt = buildProfiledAnalysisPrompt("auto");
-    expect(prompt).toContain("12. Style — the piece's OWN NAME or collection, WITHOUT the brand");
+    expect(prompt).toContain("12. Style — the piece's OWN NAME, WITHOUT the brand");
+    // The collection only when the piece's own name is not known (29 Nov 2026).
+    expect(prompt).toContain("The collection or line name only when the piece's own name is not known");
     expect(prompt).toContain('Never write a "Type" line');
     expect(prompt).toContain("Style: Good As Gold");
     expect(prompt).not.toContain("Type: Long pendant necklace");

@@ -134,3 +134,20 @@ describe("the seller's jewellery decisions of 29 Nov 2026", () => {
     expect(r.prices?.map((p) => p.site)).toEqual(["eBay"]);
   });
 });
+
+describe("the description's Style line: the piece's own name before its collection (29 Nov 2026)", () => {
+  it("writer, update and online facts all say so, and the page's name is passed on", async () => {
+    expect(buildProfiledAnalysisPrompt("auto")).toContain("The collection or line name only when the piece's own name is not known");
+    const { REVISE_RULES } = await import("@/lib/revise");
+    expect(REVISE_RULES).toContain("Style is the piece's own name (without the brand); the collection only when it has no name of its own.");
+    const f = lookupFacts({
+      status: "found",
+      source: { site: "Pandora", title: "t", url: "https://ca.pandora.net/x" },
+      product_name: "Elegant Sparkle Ring",
+      model_name: "190986CZ",
+      other_facts: ["Collection: Pandora Timeless"],
+    });
+    expect(f).toContain("The piece's own name on the page: Elegant Sparkle Ring");
+    expect(f).toContain("the collection or line name only when the piece has no name of its own");
+  });
+});
