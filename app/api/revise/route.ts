@@ -47,7 +47,11 @@ async function handle(req: NextRequest) {
         system: REVISE_RULES,
         messages: [{ role: "user", content: reviseMessage(listing, facts, rules) }],
       },
-      { timeout: 90_000, maxRetries: 1 },
+      // Two tries must end inside this route's 120 seconds: 90 s with a
+      // retry could run past it, Vercel then cut the route off and the
+      // screen got no answer at all (29 Nov 2026, "The update did not
+      // answer" on Apply).
+      { timeout: 50_000, maxRetries: 1 },
     );
     const block = resp.content.find((b) => b.type === "text");
     const revision = parseModelJson<Revision>(block && block.type === "text" ? block.text : "");

@@ -36,12 +36,24 @@ export async function reviseListing(
   try {
     data = await res.json();
   } catch {
-    throw new Error("The update did not answer — please try again.");
+    // Not the program's own answer: the server stopped it. Say why, so the
+    // seller knows whether pressing again can help (29 Nov 2026).
+    throw new Error(noAnswerMessage(res.status));
   }
   if (!res.ok || !data.ok || !data.patch) throw new Error(data.error || "Could not update the listing — please try again.");
   const usd = (data.usage ?? []).reduce((n, u) => n + (u.estimatedUsd ?? 0), 0);
   const { patch, changed } = snapRevisionToLists(listing, { patch: data.patch, changed: data.changed ?? [] }, aspects);
   return { patch, changed, usd: usd || undefined, usage: data.usage ?? [] };
+}
+
+/** What to tell the seller when the server sent no answer of the program's own. */
+export function noAnswerMessage(status: number): string {
+  if (status === 504 || status === 408)
+    return "The update took too long and the server stopped it. Nothing was changed — press it again.";
+  if (status === 413) return "This draft is too large to send for an update. Nothing was changed.";
+  if (status === 429) return "Too many requests right now. Nothing was changed — wait a minute and press it again.";
+  if (status >= 500) return `The server had a problem (error ${status}). Nothing was changed — press it again.`;
+  return `The update did not answer (error ${status || "no connection"}). Nothing was changed — press it again.`;
 }
 
 /** "2¢" / "$0.12" — what an update cost, for the line under it. */
