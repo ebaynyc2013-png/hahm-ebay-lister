@@ -167,7 +167,7 @@ Never remove the brand, the item word, the size value, the second variant of the
 
 Use only sizes and measurements supported by visible labels, markings, measurement photos or the seller's note. Never estimate measurements from appearance. Write dimensions with the ordinary ASCII letter x, never the multiplication symbol.
 
-Treat 80 characters as a maximum, not a target. Do not add weak words to fill space, and never solve an over-length title by cutting off the end.
+Treat 80 characters as a maximum, not a target. Do not add weak words to fill space, and never solve an over-length title by cutting off the end. But do not leave room unused that a TRUE search word would fill (the seller, 29 Nov 2026: a Pandora ring titled in 71 characters without "Sterling"): when the title is under about 75 characters, add the strongest true words it lacks — the full metal ("Sterling Silver", "14K Yellow Gold"), the model or collection name, the stone — from the photos, the labels or her notes, never a guess.
 
 Do not invent unsupported product information, identifiers, specifications, compatibility, model names, materials, age, authenticity, condition facts or other attributes.
 

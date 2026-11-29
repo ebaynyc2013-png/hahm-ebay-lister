@@ -1,0 +1,62 @@
+import { describe, expect, it } from "vitest";
+import { applyRevision } from "@/lib/revise";
+import { lookupFacts, PAGE_FACTS_LEAD } from "@/lib/product-lookup";
+import { applyRingSize } from "@/lib/ring-size";
+import { buildProfiledAnalysisPrompt } from "@/lib/prompts";
+import type { ListingResult } from "@/lib/types";
+
+// The Pandora ring of 29 Nov 2026 on the test copy.
+const ring = (): ListingResult =>
+  ({
+    title: "Pandora Silver CZ Round Pavé Cluster Ring Size EU 56 US 7.5 Beaded Band",
+    description: "Pandora Silver CZ Round Pavé Cluster Ring Size EU 56 US 7.5 Beaded Band\n\nBrand: Pandora",
+    brand: "Pandora",
+    size: "Size EU 56",
+    statement: { answer: "no", measure: "ring top about 8 mm" },
+    item_specifics: { Brand: "Pandora", Style: "Cluster" },
+  }) as unknown as ListingResult;
+
+describe("a product page cannot make a piece a statement piece by its section name", () => {
+  it("page facts without a measurement: statement stays as it was", () => {
+    const facts = `${PAGE_FACTS_LEAD} (Pandora Official). x\nAlso: Statement piece design`;
+    const { patch, changed } = applyRevision(ring(), { statement: "yes" }, facts);
+    expect(patch.statement).toBeUndefined();
+    expect(changed).not.toContain("Statement: Yes");
+  });
+  it("page facts with a measurement may settle it; her own words settle it as before", () => {
+    const measured = `${PAGE_FACTS_LEAD} (Pandora Official). x\nMeasurements: 25 mm wide`;
+    expect(applyRevision(ring(), { statement: "yes" }, measured).patch.statement?.answer).toBe("yes");
+    expect(applyRevision(ring(), { statement: "yes" }, "it is a statement piece").patch.statement?.answer).toBe("yes");
+  });
+  it("the page facts tell the AI so, and a plain maker colour is not repeated", () => {
+    const f = lookupFacts({
+      status: "found",
+      source: { site: "Pandora Official", title: "t", url: "https://uk.pandora.net/x" },
+      official_color: "Silver",
+    });
+    expect(f.startsWith(PAGE_FACTS_LEAD)).toBe(true);
+    expect(f).toContain("is not a measurement");
+    expect(f).not.toContain("The maker calls it Silver");
+    const g = lookupFacts({
+      status: "found",
+      source: { site: "Coach", title: "t", url: "https://coach.com/x" },
+      official_color: "Chalk",
+    });
+    expect(g).toContain("The maker calls it Chalk");
+  });
+});
+
+describe("rings: no generic Size row beside Ring Size", () => {
+  it("drops 'Size EU 56' when the category has Ring Size and no Size field", () => {
+    const aspects: Record<string, string[]> = { Size: ["Size EU 56"], "Ring Size": ["7.5"] };
+    applyRingSize(aspects, [{ name: "Ring Size", values: [] }], ring());
+    expect(aspects.Size).toBeUndefined();
+    expect(aspects["Ring Size"]).toBeDefined();
+  });
+});
+
+describe("the title uses its room for true words", () => {
+  it("the rule is in the writer's instructions", () => {
+    expect(buildProfiledAnalysisPrompt("auto")).toContain("do not leave room unused that a TRUE search word would fill");
+  });
+});

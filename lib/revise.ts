@@ -10,6 +10,7 @@
 import { tidyConditionNotes } from "./condition-sync";
 import { formatDescription } from "./description-format";
 import { fitTitle } from "./title-fit";
+import { PAGE_FACTS_LEAD } from "./product-lookup";
 import { descriptionWithSizes, titleWithSizes } from "./size-rules";
 import { COLOR_SYNONYMS, isChoiceSet, isColorAspect, toAllowedValue } from "./ebay/aspects";
 import { isStatement, statementApplies, statementOutOfTitle, statementTagPatch, withoutStatementStyle } from "./statement";
@@ -89,13 +90,23 @@ export interface Revision {
 export function applyRevision(
   l: ListingResult,
   r: Revision,
+  facts = "",
 ): { patch: Partial<ListingResult>; changed: string[] } {
   const changed: string[] = [];
   const patch: Partial<ListingResult> = {};
   // A statement piece settled by the new facts (15 Nov 2026); the word is
   // never in a jewellery title either way.
   const jewellery = statementApplies(l);
-  if (jewellery && (r.statement === "yes" || r.statement === "no") && r.statement !== l.statement?.answer) {
+  // From a product page, only a measurement on it settles it — never its
+  // section name (29 Nov 2026). Her own words settle it as before.
+  const pageFacts = facts.trimStart().startsWith(PAGE_FACTS_LEAD);
+  const measured = /\d\s*(?:"|”|in\b|inch|cm\b|mm\b)/i.test(facts);
+  if (
+    jewellery &&
+    (r.statement === "yes" || r.statement === "no") &&
+    r.statement !== l.statement?.answer &&
+    (!pageFacts || measured)
+  ) {
     patch.statement = { answer: r.statement, measure: "the seller's new facts" };
     changed.push(`Statement: ${r.statement === "yes" ? "Yes" : "No"}`);
   }

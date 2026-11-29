@@ -190,10 +190,14 @@ export function applyRingSize(
   meta: { name: string; values: string[] }[],
   l: ListingResult,
 ): boolean {
-  const r = ringSize(l);
-  if (!r) return false;
   const field = meta.find((a) => /^ring size$/i.test(a.name.trim()));
   if (!field) return false;
+  // The generic "Size" ("Size EU 56") is not a field of ring categories: it
+  // would ride along as a second size row beside Ring Size (29 Nov 2026).
+  const stray = !meta.some((a) => a.name === "Size") && "Size" in aspects;
+  if (stray) delete aspects.Size;
+  const r = ringSize(l);
+  if (!r) return stray;
   const us = Number(r.us);
   let chosen = r.us;
   if (field.values.length) {
@@ -205,7 +209,7 @@ export function applyRingSize(
     chosen = scored[0].v;
   }
   const key = Object.keys(aspects).find((k) => /^ring size$/i.test(k)) ?? field.name;
-  if (aspects[key]?.length === 1 && aspects[key][0] === chosen) return false;
+  if (aspects[key]?.length === 1 && aspects[key][0] === chosen) return stray;
   aspects[key] = [chosen];
   return true;
 }

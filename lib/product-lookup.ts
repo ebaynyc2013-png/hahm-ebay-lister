@@ -95,6 +95,13 @@ Return ONLY this JSON (no other words):
 - "other_facts": other facts the page states about this item — closure, pockets, strap drop, lining, hardware, care, features.
 Empty string or [] for anything not found.`;
 
+// eBay's plain colour words: not a name of the maker's own.
+const PLAIN_COLOR =
+  /^(?:beige|black|blue|brown|clear|gold|gray|grey|green|ivory|multicolou?r|orange|pink|purple|red|silver|white|yellow|metallic|bronze|rose gold|silver[- ]tone|gold[- ]tone)$/i;
+
+/** The opening words of a product page's facts, so the update can tell them from hers. */
+export const PAGE_FACTS_LEAD = "These facts come from the item's own product page";
+
 /** The user turn: what was written about the item so far. */
 export function lookupMessage(l: ListingResult): string {
   const known = {
@@ -174,15 +181,22 @@ export function checkLookup(raw: Partial<ProductLookup> | null | undefined, bran
 export function lookupFacts(r: ProductLookup): string {
   if (r.status !== "found" || !r.source) return "";
   const lines = [
-    `These facts come from the item's own product page (${r.source.site}). They are the most reliable source — they win over the tag, the measurements and the seller's notes. Use each one where it belongs: the title, the description and the item specifics.`,
+    `${PAGE_FACTS_LEAD} (${r.source.site}). They are the most reliable source — they win over the tag, the measurements and the seller's notes. Use each one where it belongs: the title, the description and the item specifics.`,
     r.model_name && `Model / style name: ${r.model_name}`,
     r.material && `Material and composition: ${r.material}`,
     r.dimensions &&
       `Measurements: ${r.dimensions} — write them in the listing's own measurement format (inches with the mark ", rounded to the nearest quarter, height first, centimetres in brackets)`,
     r.country && `Country of manufacture: ${r.country}`,
     ...(r.other_facts ?? []).map((f) => `Also: ${f}`),
+    // A plain colour ("Silver") is no name of the maker's own: "Color:
+    // Silver. The maker calls it Silver." said nothing (29 Nov 2026).
     r.official_color &&
+      !PLAIN_COLOR.test(r.official_color.trim()) &&
       `The maker's colour name is "${r.official_color}" — mention it in the description's Color line only, after the plain colour: "Color: Pink. The maker calls it ${r.official_color}."; never in the title or the Color item specific.`,
+    // A store's section ("statement rings") or a phrase like "statement piece
+    // design" is no measurement (29 Nov 2026: a Pandora ring 8 mm high was
+    // made a statement piece from its page's section).
+    `Statement pieces: leave "statement" as "unchanged" unless this page gives the item's measurement. A section or category name ("statement rings") or a description ("statement piece design") is not a measurement.`,
     "Never mention the store, the website or the price in the listing.",
   ].filter(Boolean);
   return lines.join("\n");

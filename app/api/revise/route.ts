@@ -55,7 +55,7 @@ async function handle(req: NextRequest) {
     );
     const block = resp.content.find((b) => b.type === "text");
     const revision = parseModelJson<Revision>(block && block.type === "text" ? block.text : "");
-    const { patch, changed } = applyRevision(listing, revision);
+    const { patch, changed } = applyRevision(listing, revision, facts);
     return NextResponse.json({ ok: true, patch, changed, usage: currentUsage() });
   } catch (e) {
     const fatal = e instanceof AnthropicAuthError ? e : anthropicAuthError(e);
