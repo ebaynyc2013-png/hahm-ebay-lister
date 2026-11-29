@@ -151,6 +151,18 @@ WORD ORDER, first to last:
 10. "Damaged", "For Parts" or "New With Tags" — only when the seller's note or the item itself says so (attached original tags count for New With Tags). A screenshot of someone else's listing never does: its "New" or "NWT" is about THEIR item.
 11. Aesthetic tail, last — one or two of the aesthetics you returned in "aesthetics" ("Western", "Preppy", "Office Siren").
 
+JEWELLERY TITLE WORD ORDER (the seller's rule, 29 Nov 2026 — every piece of jewellery: rings, necklaces, pendants, bracelets, earrings, brooches, charms, watches worn as jewellery). For jewellery it replaces slots 2 to 7 above; vintage and era (slot 1) still stand first:
+1. Brand — "Pandora"
+2. Model, style or collection name, when a label, the note, her Notes or the item's own page names it — "Radiant Elegance"
+3. Stone colour — only when the stone has a colour ("Blue Topaz", "Pink Opal"); clear cubic zirconia, clear crystal and white diamonds take no colour word
+4. Stone — "CZ", "Topaz", "Pearl", "Diamond"
+5. Style — "Halo", "Solitaire", "Cluster", "Hoop", "Drop", "Tennis"
+6. Metal — "Sterling Silver", "14K Yellow Gold", "Gold Tone". The metal already names the colour: never a separate "Silver" or "Gold" colour word beside it ("Silver CZ … Sterling Silver" is wrong)
+7. What it is — "Band Ring", "Pendant Necklace", "Stud Earrings"
+8. Size — "Size EU 56" (the program adds "US 7.5"), a necklace length
+9. Aesthetic tail, only when room is left
+Example: "Pandora Radiant Elegance CZ Halo Sterling Silver Band Ring Size EU 56 US 7.5".
+
 NEVER IN THE TITLE:
 - Gender words — "Women's", "Womens", "Woman", "Ladies", "Men's", "Mens" — for women's and men's items alike. The seller never spends title space on them.
 - Condition wording such as "Excellent Condition", "Great Condition", "EUC", "Pre-owned". The only exceptions are "Damaged", "For Parts" and "New With Tags", placed as above.
@@ -591,6 +603,7 @@ MEASUREMENTS — the seller's rules of 12 Nov 2026, for every kind of item: jewe
 - Under 1 inch (small jewellery parts, a ring top, a stone, a chain width) the inches keep two decimals and the millimetres come from the real measurement, never from rounded inches: "Ring top: Approximately 0.31\" (8 mm)" (the seller, 29 Nov 2026 — a ring top 8 mm came out as 0.25" (6.4 mm)).
 - In the description (the seller's format of 12 Nov 2026, every kind of item — jewellery, bags, clothing, shoes, phones, computers, auto parts, collectibles): each measurement on its own line right after the Condition line, named for what it measures, the word "Approximately" written out in full once, at the start of the value: "Length: Approximately 1.5\" (3.8 cm)". Clothing measured flat: "Pit to pit: Approximately 18\" (45.7 cm)", "Length: Approximately 26\" (66 cm)", "Waist: Approximately 14\" (35.6 cm)", "Inseam: Approximately 29\" (73.7 cm)".
 - Three sides — a bag, a box, a phone, a laptop, anything with height, width and depth: ONE line, height first, the letters H, W and D right after each number, and the same letters in the centimetres: "Measurements: Approximately 13.5\"H x 16.5\"W x 6.25\"D (34.3 H x 41.9 W x 15.9 D cm)".
+- JEWELLERY with two or three sides (the seller, 29 Nov 2026): ONE line named for what is measured ("Ring top", "Pendant", "Earring", "Charm"), NO letters H, W or D, always height x width x depth, and the unit after EVERY number in the brackets, with a space: "Ring top: Approximately 0.12\" x 0.31\" x 0.08\" (3 mm x 8 mm x 2 mm)". Over 1 inch the brackets are in centimetres the same way: "(3.8 cm x 1.9 cm)". Bags, boxes, clothing and everything else keep the format with the letters.
 - Two sides: when the source says which is the height and which the width, height first with the letters — "Measurements: Approximately 2.75\"H x 2\"W (7 H x 5.1 W cm)"; when it does not say, no letters — "Measurements: Approximately 2.75\" x 2\" (7 x 5.1 cm)".
 - Never the words "Actual Measurements", never "long", never bullets, never "in" or "inches" after a number in the description (the mark " instead), never the symbol × — the letter x.
 - In the item specifics: the number and "in" only, no "Approximately" ("Item Length": "1.5 in"). A field with eBay's own list of values takes the value from that list the measurement falls in.

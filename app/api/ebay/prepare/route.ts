@@ -8,6 +8,7 @@ import {
   applyListingDefaults,
   applyJewelryFeatures,
   applyMeasuredDimensions,
+  clearStoneSizes,
   dropImportedCountry,
   applyRhinestones,
   applySignedFromMarks,
@@ -211,6 +212,7 @@ const categoryPath =
           // Height / width / depth from her notes or the measurement line;
           // "Imported" is never a country (12 Nov 2026).
           applyMeasuredDimensions(aspects, meta, listing);
+          clearStoneSizes(aspects);
           dropImportedCountry(aspects);
           if (fillReport) fill = describeFill(withoutSettledRefusals(fillReport, aspects));
           // Nothing is put back. A word eBay has no entry for filters nothing

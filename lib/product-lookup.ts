@@ -60,6 +60,26 @@ export const isResale = (url: string) => RESALE.test(hostOf(url));
 export const isNeverUsed = (url: string) => NEVER.test(hostOf(url));
 
 /**
+ * A page that lists many items — a search, a category, Etsy's "market", eBay's
+ * catalogue "/p/" — is no price of THIS item (29 Nov 2026: an Etsy search page
+ * was shown as the ring's price).
+ */
+export function isListPage(url: string): boolean {
+  try {
+    const u = new URL(url);
+    const host = u.hostname.replace(/^www\./, "").toLowerCase();
+    const path = u.pathname.toLowerCase();
+    if (/\/(?:search|sch|market|browse|category|categories)(?:\/|$)/.test(path)) return true;
+    // eBay's catalogue and browse pages, Etsy's and resale sites' list pages.
+    if (/(?:^|\.)ebay\.[a-z.]+$/.test(host) && /^\/(?:p|b|str)\//.test(path)) return true;
+    if (/(?:^|\.)(?:etsy|poshmark|mercari|depop|grailed)\.[a-z.]+$/.test(host) && /^\/(?:c|brand|shop|closet)\//.test(path)) return true;
+    return ["q", "k", "keyword", "keywords", "query", "_nkw", "search", "search_query"].some((k) => u.searchParams.has(k));
+  } catch {
+    return true;
+  }
+}
+
+/**
  * No brand, Unbranded or Handmade: no store sells it under a name, so it is
  * not searched at all — no cost (the seller, 13 Nov 2026).
  */
@@ -84,7 +104,7 @@ DECIDE THE MATCH — be strict:
 - "not_found": nothing close.
 Never fill a fact from your own memory, only from the page you found. Never guess.
 
-PRICES: list a price ONLY for a listing or page of THIS exact item — the same brand, model or style and colour. A similar item's price is left out. The brand's or store's page you found goes in too, with its price. Give the price as the page shows it, with the currency ("$47").
+PRICES: a price link is the page of ONE item — a listing or a product page — never a search, category, "market" or catalogue page that lists many items (the seller, 29 Nov 2026). List a price ONLY for a listing or page of THIS exact item — the same brand, model or style and colour. A similar item's price is left out. The brand's or store's page you found goes in too, with its price. Give the price as the page shows it, with the currency ("$47").
 
 Return ONLY this JSON (no other words):
 {"status":"found|similar|not_found","source":{"site":"Macy's","title":"page title","url":"https://…"},"product_name":"","model_name":"","official_color":"","material":"","dimensions":"","country":"","retail_price":"","other_facts":[""],"similar":[{"title":"","url":""}],"prices":[{"site":"Poshmark","price":"$47","title":"listing title","url":"https://…"}]}
@@ -152,7 +172,7 @@ export function checkLookup(raw: Partial<ProductLookup> | null | undefined, bran
       title: str((x as PriceLink)?.title, 200),
       url: String((x as PriceLink)?.url ?? ""),
     }))
-    .filter((x) => /^https?:\/\//.test(x.url) && !isNeverUsed(x.url) && /\d/.test(x.price))
+    .filter((x) => /^https?:\/\//.test(x.url) && !isNeverUsed(x.url) && !isListPage(x.url) && /\d/.test(x.price))
     .filter((x) => !seen.has(x.url) && Boolean(seen.add(x.url)))
     .slice(0, 12);
   const out: ProductLookup = { status, similar, resale: resale.filter((x) => !isNeverUsed(x.url)).slice(0, 5), prices };
@@ -185,7 +205,7 @@ export function lookupFacts(r: ProductLookup): string {
     r.model_name && `Model / style name: ${r.model_name}`,
     r.material && `Material and composition: ${r.material}`,
     r.dimensions &&
-      `Measurements: ${r.dimensions} — write them in the listing's own measurement format (inches with the mark ", rounded to the nearest quarter, height first, centimetres in brackets; under 1 inch two decimals and the page's own millimetres: 8 mm → 0.31\" (8 mm))`,
+      `Measurements: ${r.dimensions} — write them in the listing's own measurement format (inches with the mark ", rounded to the nearest quarter, height first, centimetres in brackets; under 1 inch two decimals and the page's own millimetres: 8 mm → 0.31\" (8 mm); jewellery: one line named for the part measured, no letters H/W/D, height x width x depth, the unit after every number: "Ring top: Approximately 0.12\" x 0.31\" x 0.08\" (3 mm x 8 mm x 2 mm)")`,
     r.country && `Country of manufacture: ${r.country}`,
     ...(r.other_facts ?? []).map((f) => `Also: ${f}`),
     // A plain colour ("Silver") is no name of the maker's own: "Color:

@@ -380,7 +380,8 @@ export function applyMeasuredDimensions(
   for (const [k, re] of Object.entries(DIM_LETTER) as ["H" | "W" | "D", RegExp][]) {
     const n = dims[k];
     if (n === undefined || !(n > 0)) continue;
-    for (const field of meta.filter((a) => re.test(a.name))) {
+    // Never a stone's size: the measurement is the whole piece (29 Nov 2026).
+    for (const field of meta.filter((a) => re.test(a.name) && !/stone/i.test(a.name))) {
       if (aspects[field.name]?.some((v) => v.trim())) continue;
       // Under 1 inch, two decimals: a quarter would turn 0.31 into 0.25 (29 Nov 2026).
       let value = `${n < 1 ? Math.round(n * 100) / 100 : Math.round(n * 4) / 4} in`;
@@ -411,5 +412,21 @@ export function dropImportedCountry(aspects: Record<string, string[]>): boolean 
       else delete aspects[name];
     }
   }
+  return changed;
+}
+
+
+/**
+ * Main Stone Width, Length, Depth, Height: always empty — small stones are
+ * not measured, and a measurement of the whole piece is no stone's size (the
+ * seller, 29 Nov 2026: a ring top 8 mm became Main Stone Width 0.31 in).
+ */
+export function clearStoneSizes(aspects: Record<string, string[]>): boolean {
+  let changed = false;
+  for (const k of Object.keys(aspects))
+    if (/^(?:main |accent )?stone (?:width|length|depth|height|size|dimensions?)$/i.test(k.trim())) {
+      delete aspects[k];
+      changed = true;
+    }
   return changed;
 }

@@ -89,3 +89,48 @@ describe("sizes under 1 inch: two decimals, millimetres from the real measuremen
     expect(aspects["Item Width"]).toEqual(["0.31 in"]);
   });
 });
+
+describe("the seller's jewellery decisions of 29 Nov 2026", () => {
+  it("jewellery measurement line: no h/w/d letters, the unit after every number", async () => {
+    const p = buildProfiledAnalysisPrompt("auto");
+    expect(p).toContain('"Ring top: Approximately 0.12" x 0.31" x 0.08" (3 mm x 8 mm x 2 mm)"');
+    expect(p).toContain("Bags, boxes, clothing and everything else keep the format with the letters.");
+    const { REVISE_RULES } = await import("@/lib/revise");
+    expect(REVISE_RULES).toContain('(3 mm x 8 mm x 2 mm)');
+    expect(lookupFacts({ status: "found", source: { site: "Pandora", title: "t", url: "https://ca.pandora.net/x" }, dimensions: "Height 3 mm" })).toContain("(3 mm x 8 mm x 2 mm)");
+  });
+  it("jewellery title order: brand, model, stone colour, stone, style, metal, item, size, aesthetics", () => {
+    const p = buildProfiledAnalysisPrompt("auto");
+    expect(p).toContain("JEWELLERY TITLE WORD ORDER");
+    expect(p).toContain('Example: "Pandora Radiant Elegance CZ Halo Sterling Silver Band Ring Size EU 56 US 7.5"');
+    expect(p).toContain("clear cubic zirconia, clear crystal and white diamonds take no colour word");
+  });
+  it("stone sizes stay empty: never filled from the piece's measurement, cleared if anything filled them", async () => {
+    const { applyMeasuredDimensions, clearStoneSizes } = await import("@/lib/listing-defaults");
+    const aspects: Record<string, string[]> = {};
+    applyMeasuredDimensions(aspects, [{ name: "Main Stone Width", values: [] }], {
+      description: 'T\n\nMeasurements: Approximately 0.31"W x 0.08"D (8 W x 2 D mm)',
+    } as never);
+    expect(aspects["Main Stone Width"]).toBeUndefined();
+    const filled: Record<string, string[]> = { "Main Stone Width": ["0.31 in"], "Main Stone Depth": ["0.08 in"], "Band Width": ["2 mm"] };
+    expect(clearStoneSizes(filled)).toBe(true);
+    expect(filled).toEqual({ "Band Width": ["2 mm"] });
+  });
+  it("prices: only the page of one item, never a search or catalogue page", async () => {
+    const { checkLookup, isListPage } = await import("@/lib/product-lookup");
+    expect(isListPage("https://www.etsy.com/market/pandora_elegance_ring")).toBe(true);
+    expect(isListPage("https://www.ebay.com/sch/i.html?_nkw=pandora")).toBe(true);
+    expect(isListPage("https://www.ebay.com/p/1075150393")).toBe(true);
+    expect(isListPage("https://poshmark.com/search?query=pandora")).toBe(true);
+    expect(isListPage("https://www.ebay.com/itm/146525801440")).toBe(false);
+    expect(isListPage("https://www.etsy.com/listing/123/pandora-ring")).toBe(false);
+    expect(isListPage("https://www.nordstrom.com/s/pandora-ring/123")).toBe(false);
+    expect(isListPage("https://www.macys.com/shop/product/pandora-ring?ID=1")).toBe(false);
+    expect(isListPage("https://ca.pandora.net/en/radiant-elegance-clear-cz/190986CZ.html")).toBe(false);
+    const r = checkLookup({ status: "not_found", prices: [
+      { site: "Etsy", price: "$34.95", title: "x", url: "https://www.etsy.com/market/pandora_elegance_ring" },
+      { site: "eBay", price: "$19.99", title: "y", url: "https://www.ebay.com/itm/206104057526" },
+    ] }, "Pandora");
+    expect(r.prices?.map((p) => p.site)).toEqual(["eBay"]);
+  });
+});
