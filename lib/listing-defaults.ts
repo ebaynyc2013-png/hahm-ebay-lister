@@ -430,3 +430,60 @@ export function clearStoneSizes(aspects: Record<string, string[]>): boolean {
     }
   return changed;
 }
+
+/**
+ * A count of stones only when a source states it (the seller, 10 Dec 2026: a
+ * Pandora ring came back with "Number of Gemstones: 37" while the maker's page
+ * gives no count at all). Nobody counts pavé stones off a photo, so a number
+ * that stands nowhere in her sources is removed.
+ */
+export function clearUncountedStones(
+  aspects: Record<string, string[]>,
+  listing: Pick<ListingResult, "description" | "seller_notes" | "web_facts" | "maker_marks" | "title">,
+): boolean {
+  const sources = [
+    listing.title ?? "",
+    listing.description ?? "",
+    listing.seller_notes ?? "",
+    listing.web_facts ?? "",
+    ...(listing.maker_marks ?? []),
+  ].join("\n");
+  let changed = false;
+  for (const key of Object.keys(aspects)) {
+    if (!/^(?:total )?number of (?:gem)?stones?$/i.test(key.trim())) continue;
+    const stated = (aspects[key] ?? []).every((v) => {
+      const n = v.match(/\d+/)?.[0];
+      return n ? new RegExp(`(?<!\\d)${n}(?!\\d)`).test(sources) : false;
+    });
+    if (stated) continue;
+    delete aspects[key];
+    changed = true;
+  }
+  return changed;
+}
+
+/**
+ * The Style field takes the word the TITLE uses, when eBay's own list has it
+ * (the seller, 10 Dec 2026: a halo ring titled "…Halo…" was filed as Style
+ * "Cocktail"). The title is written last and deliberately, so it is the
+ * steadier source; a Style the title also names is left alone.
+ */
+export function applyNamedStyle(
+  aspects: Record<string, string[]>,
+  meta: { name: string; values: string[] }[],
+  listing: Pick<ListingResult, "title">,
+): boolean {
+  const field = meta.find((a) => /^style$/i.test(a.name.trim()));
+  if (!field?.values.length) return false;
+  const title = ` ${String(listing.title ?? "")} `;
+  const named = field.values.filter((v) =>
+    new RegExp(`(?<![\\p{L}\\p{N}])${v.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\p{N}])`, "iu").test(title),
+  );
+  if (named.length !== 1) return false;
+  const current = aspects[field.name] ?? [];
+  if (current.length === 1 && current[0] === named[0]) return false;
+  // Her own word, already in the title, wins over the model's guess.
+  if (current.some((v) => named.includes(v))) return false;
+  aspects[field.name] = [named[0]];
+  return true;
+}

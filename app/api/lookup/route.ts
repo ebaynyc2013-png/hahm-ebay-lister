@@ -8,6 +8,7 @@ import { collectUsage, currentUsage, measuredMessage } from "@/lib/ai-usage";
 import { toImageBlock, type ImageBlock } from "@/lib/images";
 import { LOOKUP_RULES, checkLookup, lookupMessage, needsLookup, type ProductLookup } from "@/lib/product-lookup";
 import { parseDraftListing, routerImagesSchema } from "@/lib/validation";
+import { deadLinks } from "@/lib/link-check";
 
 export const maxDuration = 120;
 
@@ -80,6 +81,27 @@ async function handle(req: NextRequest) {
       raw = null;
     }
     const lookup = checkLookup(raw, String(listing.brand ?? ""));
+    // Every link is opened before it is shown: a page that is certainly not
+    // there is dropped, and a source page that is gone takes its facts with it
+    // — nothing could be read from it (the seller, 10 Dec 2026).
+    const dead = await deadLinks([
+      lookup.source?.url ?? "",
+      ...(lookup.prices ?? []).map((p) => p.url),
+      ...(lookup.similar ?? []).map((x) => x.url),
+      ...(lookup.resale ?? []).map((x) => x.url),
+    ]);
+    if (dead.size) {
+      lookup.prices = (lookup.prices ?? []).filter((p) => !dead.has(p.url));
+      lookup.similar = (lookup.similar ?? []).filter((x) => !dead.has(x.url));
+      lookup.resale = (lookup.resale ?? []).filter((x) => !dead.has(x.url));
+      if (lookup.source && dead.has(lookup.source.url)) {
+        console.log(`[lookup] dead source page, facts dropped: ${lookup.source.url}`);
+        for (const k of ["source", "product_name", "model_name", "official_color", "material", "dimensions", "country", "retail_price", "other_facts"] as const)
+          delete (lookup as unknown as Record<string, unknown>)[k];
+        lookup.status = lookup.similar.length ? "similar" : "not_found";
+        lookup.error = "The page the search found does not open any more, so nothing was taken from it.";
+      }
+    }
     // Each search is billed on top of the tokens: $10 per 1,000. Kept as a
     // line of its own so the card's total counts it too.
     if (searches)

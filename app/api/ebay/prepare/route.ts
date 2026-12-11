@@ -9,6 +9,8 @@ import {
   applyJewelryFeatures,
   applyMeasuredDimensions,
   clearStoneSizes,
+  clearUncountedStones,
+  applyNamedStyle,
   dropImportedCountry,
   applyRhinestones,
   applySignedFromMarks,
@@ -213,6 +215,10 @@ const categoryPath =
           // "Imported" is never a country (12 Nov 2026).
           applyMeasuredDimensions(aspects, meta, listing);
           clearStoneSizes(aspects);
+          // No counting stones off a photo; Style takes the title's own word
+          // when eBay's list has it (10 Dec 2026).
+          clearUncountedStones(aspects, listing);
+          applyNamedStyle(aspects, meta, listing);
           dropImportedCountry(aspects);
           if (fillReport) fill = describeFill(withoutSettledRefusals(fillReport, aspects));
           // Nothing is put back. A word eBay has no entry for filters nothing

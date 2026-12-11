@@ -3,6 +3,7 @@ import { shippingSchema, skuSchema } from "./validation";
 import { validateAspects } from "./ebay/draft";
 import { brandNeedsConfirmation } from "./maker-marks";
 import { offerChoice, offerProblem } from "./offers";
+import { fineJewelryProblem } from "./fine-jewelry";
 /**
  * One thing that stops a draft from being posted, and the field to fix it in
  * (the check bar above the draft links each one to its field — 11 Nov 2026).
@@ -41,8 +42,16 @@ export function draftIssueItems(g: ItemGroup): DraftIssue[] {
     g.preparation.categoryId !== l.category_id ||
     g.preparation.expiresAt < Date.now()
   )
-    issues.push({ text: "Prepare this category before publishing.", field: "category" });
+    issues.push({
+      text: g.preparation
+        ? "The eBay fields are out of date — press “Prepare the fields again” under the category."
+        : "Prepare this category before publishing.",
+      field: "category",
+    });
   else {
+    // Fine Jewelry with a man-made main stone: eBay refuses it (10 Dec 2026).
+    const wrongShelf = fineJewelryProblem(g.preparation.categoryName ?? l.category_path ?? "", l);
+    if (wrongShelf) issues.push({ text: wrongShelf, field: "category" });
     if (!g.preparation.conditions.some((c) => c.value === l.ebay_condition))
       issues.push({ text: "Choose an eBay condition.", field: "condition" });
     const names = g.preparation.aspects.map((a) => a.name);

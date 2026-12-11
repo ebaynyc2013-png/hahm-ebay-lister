@@ -283,6 +283,38 @@ function DraftBody({ group: g, photoById, accountKey, onGroupEdit, onEdit, onRen
   };
 
   const prepared = Boolean(g.preparation);
+  // The fields eBay gave expire after 23 hours, and another category needs its
+  // own. Until 10 Dec 2026 the button was shown only when there was no
+  // preparation at all, so an old draft could not be prepared again and could
+  // not be posted either (the seller's Pandora ring).
+  const prepareNeeded =
+    !g.preparation ||
+    g.preparation.expiresAt < Date.now() ||
+    (Boolean(l.category_id) && g.preparation.categoryId !== l.category_id);
+  // Every category this draft may be moved to: the writer's own choices, then
+  // eBay's suggestions for the item (a draft with no choices could not be
+  // moved at all — her Tumi case, 10 Dec 2026), then the one it sits in.
+  const catOptions: { id: string; path: string; warning: string }[] = (() => {
+    const seen = new Set<string>();
+    const out: { id: string; path: string; warning: string }[] = [];
+    const add = (id: string, path: string, warning = "") => {
+      if (!id || seen.has(id)) return;
+      seen.add(id);
+      out.push({ id, path: path || `Category ${id}`, warning });
+    };
+    for (const o of d.choices?.options ?? []) add(o.id, o.path, o.warning);
+    for (const sug of g.preparation?.suggestions ?? []) add(sug.id, sug.path || sug.name);
+    if (l.category_id && !seen.has(l.category_id))
+      out.unshift({
+        id: l.category_id,
+        path: l.category_path || g.preparation?.categoryName || `Category ${l.category_id}`,
+        warning: "",
+      });
+    return out;
+  })();
+  // "Fashion Jewelry > Rings", not a bare "Rings": two categories named Rings
+  // looked the same in the list (the seller, 10 Dec 2026).
+  const catLabel = (path: string) => path.split(" > ").slice(-2).join(" > ");
   const photos = g.photoIds.map((id) => photoById(id)).filter((p): p is Photo => Boolean(p));
   const zoomed = zoom === null ? undefined : photos[zoom];
   const movePhoto = (from: number, to: number) => {
@@ -661,18 +693,18 @@ function DraftBody({ group: g, photoById, accountKey, onGroupEdit, onEdit, onRen
       <div className="draft-half draft-right">
         <div className="df" id={a("category")}>
           <span className="df-label">eBay category</span>
-          {d.choices && d.choices.options.length > 1 ? (
+          {catOptions.length > 1 ? (
             <select
               className="big"
               value={l.category_id ?? ""}
               onChange={(e) => {
-                const o = d.choices!.options.find((x) => x.id === e.target.value);
+                const o = catOptions.find((x) => x.id === e.target.value);
                 if (o) d.switchCategory(o);
               }}
             >
-              {d.choices.options.map((o) => (
+              {catOptions.map((o) => (
                 <option key={o.id} value={o.id}>
-                  {o.path.split(" > ").pop()}
+                  {catLabel(o.path)}
                 </option>
               ))}
             </select>
@@ -685,10 +717,19 @@ function DraftBody({ group: g, photoById, accountKey, onGroupEdit, onEdit, onRen
           <span className="hint">{l.category_path || g.preparation?.categoryName}</span>
           {d.switching && <span className="hint">Filling the fields for this category…</span>}
           {(d.error || g.preparationError) && <p className="note-error">{d.error || g.preparationError}</p>}
-          {!prepared && (
+          {prepareNeeded && (
             <button type="button" className="btn" onClick={() => void d.prepare()}>
-              {d.busy ? "Working…" : "Prepare category and fields"}
+              {d.busy
+                ? "Working…"
+                : prepared
+                  ? "Prepare the fields again"
+                  : "Prepare category and fields"}
             </button>
+          )}
+          {prepareNeeded && prepared && !d.busy && (
+            <span className="hint">
+              eBay&rsquo;s fields for this draft are out of date — press the button above before posting.
+            </span>
           )}
         </div>
 

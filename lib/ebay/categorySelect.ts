@@ -284,6 +284,7 @@ ${rememberedText(remembered)}Your job:
 - Do not choose a category merely because one keyword in the title happens to match.
 - Distinguish fundamentally different product families correctly: jewelry, watches, clothing, shoes, bags, auto parts, electronics, art, collectibles, home goods, media, and other categories.
 - For jewelry, distinguish item type carefully: necklace, pendant, earrings, ring, bracelet, brooch, charm, etc.
+- FINE JEWELRY vs FASHION JEWELRY (eBay's own rule, and the seller's listing was refused for breaking it on 10 Dec 2026): a "Fine Jewelry" category takes only a NATURAL main stone. A piece whose main stone is cubic zirconia, CZ, simulated, lab-created, moissanite, crystal, rhinestone or glass goes in FASHION JEWELRY, even when it is solid sterling silver or gold — eBay refuses it in Fine Jewelry. Never choose a Fine Jewelry category for such a piece, and when you name it as an alternative, its warning must say so.
 - Do not infer unsupported authenticity, age, precious-metal content, gemstone identity, gender, or other facts merely to force the item into a category.
 - Re-check the photos before making the final selection.
 - If two categories are close, choose the one whose category path AND item-specific aspect schema best fit the actual item.
