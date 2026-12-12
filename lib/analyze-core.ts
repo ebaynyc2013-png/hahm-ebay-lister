@@ -15,7 +15,6 @@ import {
   isStatement,
   statementApplies,
   statementFromAnalysis,
-  statementOutOfTitle,
   statementTags,
   withoutStatementStyle,
 } from "@/lib/statement";
@@ -31,16 +30,14 @@ import {
   normalizeItemProfile,
 } from "@/lib/prompts";
 import { toImageBlock, type ImageBlock } from "@/lib/images";
-import { optimizeTitle } from "@/lib/titleOptimizer";
+import { finalTitle } from "@/lib/title-pipeline";
 import { foreignSizeInDescription, italianSizeFix } from "@/lib/foreign-size";
-import { ringSizeInDescription, ringSizeInTitle } from "@/lib/ring-size";
-import { otherSizeInDescription, otherSizeInTitle } from "@/lib/size-conversions";
+import { ringSizeInDescription } from "@/lib/ring-size";
+import { otherSizeInDescription } from "@/lib/size-conversions";
 import { shoeSizeInDescription } from "@/lib/title-shoe-size";
-import { vintageFromAnalysis, vintageTitle } from "@/lib/vintage";
+import { vintageFromAnalysis } from "@/lib/vintage";
 import { excellentWithoutFlaw, tidyConditionNotes } from "@/lib/condition-sync";
 import { ageWordsOut } from "@/lib/age-words";
-import { fillWithAesthetic, jewelryTitleRules } from "@/lib/jewelry-title";
-import { fitByFormula, titleFormula } from "@/lib/title-formula";
 import { fixDetailPlaces } from "@/lib/detail-places";
 import { applyPriceMarkup, priceMarkupPercent } from "@/lib/pricing";
 import type { AnalyzeRequestBody, ListingResult } from "@/lib/types";
@@ -274,38 +271,17 @@ export function finishListing(text: string, ctx: FinishContext): ListingResult {
     ...(listing.contact_seen ?? []),
     ...removed.map((r) => `"${r}" was in the text — taken out`),
   ];
-  // Deterministic title cleanup happens HERE, before the seller reviews —
-  // the title on the card is exactly the title that publishes.
-  listing.title = optimizeTitle(listing);
-  // Vintage and Antique only where she said so; no steel stamp as a
-  // brand (the seller, 12 Dec 2026) — before the description copies the title.
+  // Vintage and Antique only where she said so, in the condition notes, the
+  // description and the tags too (the seller, 12 Dec 2026).
   ageWordsOut(listing, ctx.sellerNotes);
-  // Jewellery: no second "Silver" or "Gold" beside the metal, no "Clear"
-  // before CZ, "Band" right before "Ring" (the seller, 12 Dec 2026).
-  listing.title = jewelryTitleRules(listing.title, listing);
-  // Her title formula for every category (the seller, 12 Dec 2026), after
-  // the jewellery rules so "Sterling Silver" keeps its "Silver": her colour
-  // words, no seller markers or symbols, each word once, and no aesthetic on
-  // anything that is not fashion.
-  listing.title = titleFormula(listing.title, listing);
-  // The prompt already puts "Vintage 90s" first; this is the guarantee,
-  // without rewriting an era she wrote her own way.
-  if (listing.vintage?.source === "note" && !/^vintage\b/i.test(listing.title))
-    listing.title = vintageTitle(listing.title, listing.vintage.era, listing);
-  // Statement pieces (the seller, 15 Nov 2026): the word is never in a
-  // jewellery title, and Style takes it only for a measured statement
-  // piece — before the description's first line copies the title.
-  if (statementApplies(listing)) {
-    listing.title = statementOutOfTitle(listing.title, listing.brand ?? "");
-    if (!isStatement(listing)) listing.item_specifics = withoutStatementStyle(listing.item_specifics);
-  }
-  // A size not made in America: the title says both, the label's first
-  // and the American one beside it — "Size 54 US 7", "EU 50 US 40",
-  // "EU 104 US 4T" (the seller, 16 Nov 2026).
-  listing.title = fitByFormula(otherSizeInTitle(ringSizeInTitle(listing.title, listing), listing), listing, 80);
-  // Toward 80 with the aesthetic, for clothing and fashion accessories
-  // (the seller, 12 Dec 2026).
-  listing.title = fillWithAesthetic(listing.title, listing);
+  // Statement pieces (the seller, 15 Nov 2026): Style takes the word only for
+  // a measured statement piece.
+  if (statementApplies(listing) && !isStatement(listing))
+    listing.item_specifics = withoutStatementStyle(listing.item_specifics);
+  // The title: the one shared way, the same after Update with notes and the
+  // search online (12 Dec 2026) — before the description copies it. The
+  // title on the card is exactly the title that publishes.
+  listing.title = finalTitle(listing.title, listing, ctx.sellerNotes ?? "");
   const descriptionLines = (listing.description ?? "").trim().split(/\r?\n/);
 const firstContentIndex = descriptionLines.findIndex((line) => line.trim().length > 0);
 if (firstContentIndex >= 0) descriptionLines.splice(firstContentIndex, 1);

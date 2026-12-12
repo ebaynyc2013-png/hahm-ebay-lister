@@ -9,11 +9,10 @@
 
 import { tidyConditionNotes } from "./condition-sync";
 import { formatDescription } from "./description-format";
-import { fitTitle } from "./title-fit";
 import { PAGE_FACTS_LEAD } from "./product-lookup";
 import { descriptionWithSizes, titleWithSizes } from "./size-rules";
 import { COLOR_SYNONYMS, isChoiceSet, isColorAspect, toAllowedValue } from "./ebay/aspects";
-import { isStatement, statementApplies, statementOutOfTitle, statementTagPatch, withoutStatementStyle } from "./statement";
+import { isStatement, statementApplies, statementTagPatch, withoutStatementStyle } from "./statement";
 import { withoutStudForClips } from "./clip-earrings";
 import type { AspectMeta } from "./ebay/taxonomy";
 import type { ListingResult } from "./types";
@@ -111,11 +110,12 @@ export function applyRevision(
     changed.push(`Statement: ${r.statement === "yes" ? "Yes" : "No"}`);
   }
   const statementNow = { statement: patch.statement ?? l.statement };
-  const rawTitle = String(r.title ?? "");
-  const cut = fitTitle(jewellery ? statementOutOfTitle(rawTitle, l.brand ?? "") : rawTitle, 80);
-  // Both sizes, as the first writing gives them (21 Nov 2026: a ring found
-  // online lost its American size here).
-  const title = cut ? titleWithSizes(cut, l) : cut;
+  const rawTitle = String(r.title ?? "").trim();
+  // The one shared way to the final title (12 Dec 2026): every rule of the
+  // first writing — before, "Womens" and "NWT" came back here. Her own typed
+  // facts may allow "Vintage"; a store page's never do.
+  const notes = pageFacts ? (l.seller_notes ?? "") : `${l.seller_notes ?? ""}\n${facts}`;
+  const title = rawTitle ? titleWithSizes(rawTitle, { ...l, ...statementNow }, notes) : rawTitle;
   if (title && title !== l.title) {
     patch.title = title;
     changed.push("Title");

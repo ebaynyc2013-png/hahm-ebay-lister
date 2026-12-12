@@ -81,6 +81,13 @@ export function titleWithoutStampLead(title: string, brand?: string): string {
   return out || t;
 }
 
+/** The title alone, as ageWordsOut leaves it — nothing else is changed. */
+export function titleWithoutAgeWords(l: ListingResult, sellerNotes?: string): string {
+  const copy: ListingResult = { ...l, hashtags: undefined, etsy_tags: undefined, description: "", condition_notes: "" };
+  ageWordsOut(copy, sellerNotes);
+  return copy.title ?? "";
+}
+
 /**
  * Every age word the seller did not give taken out of the title, the
  * condition notes, the description and the tags; returns what changed.

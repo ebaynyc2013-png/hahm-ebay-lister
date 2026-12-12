@@ -1,3 +1,4 @@
+import { titleFormula } from "@/lib/title-formula";
 import { describe, expect, it } from "vitest";
 import { AI_LISTING_SCHEMA, FACTS_BEFORE_TITLE } from "@/lib/ai-schema";
 import { buildProfiledAnalysisPrompt } from "@/lib/prompts";
@@ -48,23 +49,21 @@ describe("the title rules in the prompt", () => {
       expect(at(steps[i])).toBeGreaterThan(at(steps[i - 1]));
   });
 
-  it("carries the trimming order", () => {
-    const block = prompt.slice(prompt.indexOf("WHEN THE TITLE IS OVER 80"));
+  it("carries the trimming order, which the program owns (12 Dec 2026)", () => {
+    const block = prompt.slice(prompt.indexOf("OVER 80 CHARACTERS: the program shortens"));
     const at = (s: string) => block.indexOf(s);
-    // Her Vendoo formula (12 Dec 2026): the aesthetic goes first, then the
-    // size word (the size itself stays), then the details.
-    expect(at("1. a word that appears twice")).toBeGreaterThan(-1);
-    expect(at("1. a word that appears twice")).toBeLessThan(at("2. the aesthetic"));
-    expect(at("2. the aesthetic")).toBeLessThan(at("3. the size word"));
-    expect(at("3. the size word")).toBeLessThan(at("4. the construction detail"));
+    expect(at("the program shortens")).toBeGreaterThan(-1);
+    // Her Vendoo formula: a repeat, the aesthetic, the size word, the details.
+    expect(at("a repeated word")).toBeLessThan(at("the aesthetic"));
+    expect(at("the aesthetic")).toBeLessThan(at('the word "Size"'));
+    expect(at('the word "Size"')).toBeLessThan(at("the construction details"));
+    expect(block).toContain("the second variant of the item word");
   });
 
-  it("trims a repeated word first, never the second variant itself", () => {
+  it("the program, not the prompt, trims a repeated word and keeps the second variant", () => {
     // "Denim Jacket Jeans Jacket" loses the second Jacket, not "Jeans Jacket".
-    const block = prompt.slice(prompt.indexOf("WHEN THE TITLE IS OVER 80"));
-    expect(block).toContain('"Denim Jacket Jeans Jacket" becomes "Denim Jacket Jeans"');
-    expect(block).toContain("The second variant of the item word is NOT removed");
-    expect(block).not.toContain("1. the second variant");
+    const l = { brand: "Levis", item_type: "Jacket", category_path: "Clothing, Shoes & Accessories > Women > Women's Clothing > Coats" } as never;
+    expect(titleFormula("Levis Blue Denim Jacket Jeans Jacket", l)).toBe("Levis Blue Denim Jacket Jeans");
   });
 
   it("asks for both shoe sizes and never for gender or condition", () => {
@@ -77,8 +76,8 @@ describe("the title rules in the prompt", () => {
     expect(prompt).toContain("keep a shoe title to 70 characters or fewer");
     expect(prompt).toContain('"Size: 6.5 (EU 37)"');
     expect(prompt).not.toContain('never carry the word "EU"');
-    expect(prompt).toContain('"Women\'s", "Womens", "Woman", "Ladies"');
-    expect(prompt).toContain('"Barbie" or "Gypsy"');
+    expect(prompt).toContain('gender words ("Womens", "Mens", "Ladies")');
+    expect(prompt).toContain('"Barbie" and "Gypsy"');
   });
 
   it("no longer tells the model to avoid a fixed order", () => {

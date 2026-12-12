@@ -9,20 +9,16 @@
 //
 // Client-safe: no server imports.
 
-import { foreignSizeInDescription, foreignSizeInTitle } from "./foreign-size";
-import { ringSizeInDescription, ringSizeInTitle } from "./ring-size";
-import { otherSizeInDescription, otherSizeInTitle } from "./size-conversions";
-import { fillWithAesthetic, jewelryTitleRules } from "./jewelry-title";
-import { fitByFormula, titleFormula } from "./title-formula";
-import { shoeSizeInDescription, shoeSizesInTitle } from "./title-shoe-size";
+import { foreignSizeInDescription } from "./foreign-size";
+import { ringSizeInDescription } from "./ring-size";
+import { otherSizeInDescription } from "./size-conversions";
+import { shoeSizeInDescription } from "./title-shoe-size";
+import { finalTitle } from "./title-pipeline";
 import type { ListingResult } from "./types";
 
-/** The title with both sizes, as the first writing gives them. */
-export function titleWithSizes(title: string, l: ListingResult): string {
-  const x = { ...l, title };
-  // The seller's title formula and jewellery rules hold after a rewrite too (12 Dec 2026).
-  const t = foreignSizeInTitle(shoeSizesInTitle(fitByFormula(titleFormula(jewelryTitleRules(title, x), x), x, 80), x, 80), x, 80);
-  return fillWithAesthetic(fitByFormula(otherSizeInTitle(ringSizeInTitle(t, x), x), x, 80), x);
+/** The title with both sizes, as the first writing gives them — the one shared way (12 Dec 2026). */
+export function titleWithSizes(title: string, l: ListingResult, sellerNotes = l.seller_notes ?? ""): string {
+  return finalTitle(title, { ...l, title }, sellerNotes);
 }
 
 /** The description's Size line with both sizes; `l.title` is the final title. */

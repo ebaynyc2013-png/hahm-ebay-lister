@@ -156,7 +156,7 @@ WORD ORDER, first to last:
    - bags, wallets and other accessories, and home goods where the size decides the purchase: the dimensions WITHOUT "in": "3.75x8", "18x17.25x5"
    - "One Size" or "OS" only where the label says so
    - never two different sizes ("M/L") — eBay counts that as keyword spam; and no size at all when no tag, mark, measurement or note confirms one
-10. "Damaged" or "For Parts" — only when the seller's note or the item itself says so. Never "New With Tags", "NWT", "NWOT", "Brand New" or "New In Box" in the title (her Vendoo formula, 12 Dec 2026): that the item is new goes in eBay's Condition field and the description, never the title. A screenshot of someone else's listing never tells this item's condition: its "New" or "NWT" is about THEIR item.
+10. "Damaged" or "For Parts" — only when the seller's note or the item itself says so. That an item is new goes in eBay's Condition field and the description, never the title. A screenshot of someone else's listing never tells this item's condition: its "New" or "NWT" is about THEIR item.
 11. Aesthetic, last — ONE aesthetic from "aesthetics" that truly fits what the photos show ("Western", "Preppy", "Office Siren", "Old Money"). ONLY for clothing and fashion accessories: clothing, shoes, bags, wallets, belts, hats, scarves, gloves, sunglasses, jewellery and watches — and always for Supreme ("Streetwear" or "Hypebeast"). NO aesthetic for anything else: electronics, home goods, kitchen, tools, toys, collectibles, books, beauty and the like (a router or a bath hook takes none). Never Professional, Casual, Classic, Formal or Party as the aesthetic. Coquette only for womenswear. No "Hawaiian" without a tropical or floral print.
 
 JEWELLERY TITLE WORD ORDER (the seller's title formula, the one she uses in Vendoo, 12 Dec 2026 — every piece of jewellery: rings, necklaces, pendants, bracelets, earrings, brooches, charms, watches worn as jewellery). For jewellery it replaces slots 2 to 11 above; vintage and era (slot 1) still stand first, only from her note:
@@ -169,24 +169,14 @@ JEWELLERY TITLE WORD ORDER (the seller's title formula, the one she uses in Vend
 7. Details buyers search, when room is left — "Halo", "Pave", "Solitaire", "Cluster"
 8. Size — write a European ring size with its mark, "Size EU 56": the program turns it into "Size 56 US 7.5". A necklace or bracelet length in inches ("18in")
 9. Aesthetic, last — ONE aesthetic from "aesthetics" that truly fits what the photos show ("Old Money", "Minimalist", "Coquette", "Quiet Luxury"). Never Professional, Casual, Classic, Formal or Party.
-LENGTH: aim as close to 80 characters as you can, 75 or more; the aesthetic is what fills the end. Over 80: remove the aesthetic first, then the word "Size" (keep the size value), then the details (slot 7). Never remove the brand, the item word or the size value.
 Example (her approved title, 78 characters): "Pandora Clear CZ Sterling Silver Radiant Elegance Ring Size 56 US 7.5 Coquette".
 
-NEVER IN THE TITLE:
-- Gender words — "Women's", "Womens", "Woman", "Ladies", "Men's", "Mens" — for women's and men's items alike. The seller never spends title space on them.
-- Condition wording such as "Excellent Condition", "Great Condition", "EUC", "Pre-owned". The only exceptions are "Damaged" and "For Parts", placed as above. "New With Tags", "NWT" and "Brand New" are never in the title.
-- "Barbie" or "Gypsy". Both are allowed in item specifics and never in the title: Barbie is a trademark and Gypsy a slur, and listings carrying either are taken down. An aesthetic name that merely contains a word, such as "Barbiecore", is fine.
-- "Statement", for any piece of jewellery — see STATEMENT PIECES.
+NEVER IN THE TITLE — the program takes these out of every title itself, so spend no words on them: gender words ("Womens", "Mens", "Ladies"), condition words ("Excellent Condition", "EUC", "Pre-owned", "New With Tags", "NWT", "Brand New"; only "Damaged" and "For Parts" stay), "Barbie" and "Gypsy" (taken down by eBay; both fine in item specifics), "Statement" on jewellery (see STATEMENT PIECES), and a word written twice. Also never:
 - Seller markers: "Original", "Authentic", "Genuine", "Sealed", "Brand New", "with Box", "Made in …", country names, internal or warehouse codes. (A season code such as "FW20" on Supreme is fine.)
-- Any word twice. Each word once; a common synonym is a different word and is welcome ("Crystal Rhinestone", "Necktie Neck Tie").
+- Each word once; a common synonym is a different word and is welcome ("Crystal Rhinestone", "Necktie Neck Tie").
 - Symbols: no %, &, slashes, all caps words or decorative hyphens ("V Neck", "Hand Forged"); a decimal point and a lowercase x in dimensions are fine.
 
-WHEN THE TITLE IS OVER 80 CHARACTERS (her formula, 12 Dec 2026), remove in this order, one step at a time, and stop as soon as it fits:
-1. a word that appears twice — remove the repeat and keep the first: "Denim Jacket Jeans Jacket" becomes "Denim Jacket Jeans", and a second "Silver" goes while the first stays. The second variant of the item word is NOT removed for being a variant; only a repeated word is.
-2. the aesthetic (slot 11)
-3. the size word, keeping the size: the word "Size" itself, then the full size word ("L Large" becomes "L", "Size XL" becomes "XL")
-4. the construction detail words (slot 7) — a "Sheer Back" kind of note is the last of them to go
-Never remove the brand, the item word, the size value, the second variant of the item word, the vintage and era from the note, or "Damaged" / "For Parts".
+OVER 80 CHARACTERS: the program shortens the title by her order, one step at a time — a repeated word, the aesthetic, the word "Size" and the full size word ("L Large" becomes "L"), then the construction details (a "Sheer Back" kind of note is the last of them to go). It never removes the brand, the item word, the size value, the second variant of the item word, the vintage and era from the note, or "Damaged" / "For Parts". Do not shorten it yourself by cutting true words; write the full title.
 
 Use only sizes and measurements supported by visible labels, markings, measurement photos or the seller's note. Never estimate measurements from appearance. Write dimensions with the ordinary ASCII letter x, never the multiplication symbol.
 
@@ -196,21 +186,8 @@ Do not invent unsupported product information, identifiers, specifications, comp
 
 NO HALLUCINATIONS — VERIFY YOURSELF (the seller's rule, 16 Nov 2026). Every fact in the listing comes from a source you can point to: a photo, a label or stamp, the seller's photographed note, her Notes, or the item's own page found online. Copy numbers, sizes, measurements, model numbers and names EXACTLY as the source gives them: a label that says 7 is "7" — never "7 1/2", "7.5" or "7-8"; a ruler at 18 is 18, not 18.5. Never round a number up or down, never add a digit, never fill a gap with what is usual for such items. Before you return, go through every number and every name in the title, the description and the item specifics, and check each against its source; anything you cannot point to comes out.
 
-TITLE CHARACTER STYLE
+TITLE CHARACTER STYLE: plain buyer-search words, numbers and single spaces — no emojis, no decorative symbols, no hyphens, dashes, bars or bullets between words ("Silver Tone", not "Silver-Tone"). Punctuation stays only inside an exact brand name, model name or part number that would be wrong without it.
 
-Write titles as clean buyer-search text using words, numbers, and normal spaces.
-
-Do not use emojis or decorative symbols in titles.
-
-Do not use hyphens, en dashes, em dashes, vertical bars, bullets, or similar punctuation as decorative separators.
-
-Use spaces instead of punctuation between ordinary descriptive words:
-- Silver Tone, not Silver-Tone
-- Hard Shell, not Hard-Shell
-
-Do not use decorative punctuation merely to separate keyword phrases.
-
-Preserve punctuation only when it is genuinely part of an exact official brand name, model name, part number, or other identifier and removing it would make that identifier inaccurate.
 SEARCH PHRASE INTEGRITY
 
 Keep meaningful multi-word buyer-search phrases intact.
