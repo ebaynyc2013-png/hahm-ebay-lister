@@ -225,9 +225,9 @@ export interface FinishContext {
   profile: string;
 }
 
-/** The AI's answer (its JSON text) made into the listing the card shows. */
+// Hats, scarves and gloves take a season like clothing (Olya, 12 Dec 2026).
 const HATS_AND_SCARVES =
-  /\b(?:hats?|caps?|beanies?|berets?|fedoras?|bucket hats?|visors?|headbands?|earmuffs?|balaclavas?|scarf|scarves|shawls?|wraps?|pashminas?|bandanas?|snoods?|stoles?)\b/i;
+  /\b(?:hats?|caps?|beanies?|berets?|fedoras?|bucket hats?|visors?|headbands?|earmuffs?|balaclavas?|scarf|scarves|shawls?|wraps?|pashminas?|bandanas?|snoods?|stoles?|gloves?|mittens?|mitts?)\b/i;
 
 /** Which hashtag layout: clothing and shoes, jewellery, or anything else. */
 export function tagKind(l: ListingResult): TagKind {
@@ -237,6 +237,7 @@ export function tagKind(l: ListingResult): TagKind {
   return isFootwear(l) || CLOTHING.test(what) || HATS_AND_SCARVES.test(what) ? "clothing" : "other";
 }
 
+/** The AI's answer (its JSON text) made into the listing the card shows. */
 export function finishListing(text: string, ctx: FinishContext): ListingResult {
   // Fitted before it is checked: one search phrase or one title word too
   // many must never fail a listing she has already paid for (21 Nov 2026).
