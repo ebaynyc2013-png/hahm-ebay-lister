@@ -19,6 +19,8 @@ export interface LookupLink {
 export interface PriceLink extends LookupLink {
   site: string;
   price: string;
+  /** Sold or ended, not for sale now: shown only when no active listing was found (the seller, 12 Dec 2026). */
+  sold?: boolean;
 }
 
 export interface ProductLookup {
@@ -91,8 +93,8 @@ export function needsLookup(l: Pick<ListingResult, "brand">): boolean {
 export const LOOKUP_RULES = `You find ONE resale item online, to make its eBay listing exact and to show the seller what it sells for. You see small photos of the item and what was already written about it.
 
 SEARCH: at most 3 searches. Search for the exact item — brand, model or style name, colour, material, any style number on a tag or note. Use the searches for two things:
-1. The item's own product page: on the brand's own website or shop, or in any known store that sells new clothing and accessories — department stores and chains, luxury or mass-market alike (Saks Fifth Avenue, Bloomingdale's, Nordstrom, Neiman Marcus, Macy's, Selfridges, Net-a-Porter, Zalando, H&M, Forever 21, Zara and the like). You judge which stores count as known stores.
-2. Prices for this exact item on resale sites: eBay, Poshmark, Mercari, Depop, Grailed, Etsy, Vestiaire Collective, Whatnot, The RealReal, ThredUp, Fashionphile.
+1. The item's own product page: on the brand's own website or shop — its US site when the brand has sites for each country (the seller is in the US: another country's page may not open for her), or in any known store that sells new clothing and accessories — department stores and chains, luxury or mass-market alike (Saks Fifth Avenue, Bloomingdale's, Nordstrom, Neiman Marcus, Macy's, Selfridges, Net-a-Porter, Zalando, H&M, Forever 21, Zara and the like). You judge which stores count as known stores.
+2. Prices for this exact item on resale sites: eBay, Poshmark, Mercari, Depop, Grailed, Etsy, Vestiaire Collective, Whatnot, The RealReal, ThredUp, Fashionphile — any platform.
 
 NEVER use Amazon at all — no facts, no prices, no links.
 
@@ -106,10 +108,10 @@ Never fill a fact from your own memory, only from the page you found. Never gues
 
 LINKS: copy every "url" exactly as a search result gave it — the address of the page you read. Never build, guess, shorten or change an address, and never write one from memory: a made-up address opens a different page or a whole category (the seller, 12 Dec 2026: a Pandora price opened Pandora's rings in general). A page you did not get from a search result gets no link.
 
-PRICES: a price link is the page of ONE item — a listing or a product page — never a search, category, "market" or catalogue page that lists many items (the seller, 29 Nov 2026). List a price ONLY for a listing or page of THIS exact item — the same brand, model or style and colour. A similar item's price is left out. The brand's or store's page you found goes in too, with its price. Give the price as the page shows it, with the currency ("$47").
+PRICES: a price link is the page of ONE item — a listing or a product page — never a search, category, "market" or catalogue page that lists many items (the seller, 29 Nov 2026). List a price ONLY for a listing or page of THIS exact item — the same brand, model or style and colour. A similar item's price is left out. The brand's or store's page you found goes in too, with its price. Give the price as the page shows it, with the currency ("$47"). ACTIVE listings first — for sale now, on any platform. Only when you find no active listing of this item, give sold or ended ones, each with "sold":true (the seller, 12 Dec 2026). Copy each listing's title as the search result shows it.
 
 Return ONLY this JSON (no other words):
-{"status":"found|similar|not_found","source":{"site":"Macy's","title":"page title","url":"https://…"},"product_name":"","model_name":"","official_color":"","material":"","dimensions":"","country":"","retail_price":"","other_facts":[""],"similar":[{"title":"","url":""}],"prices":[{"site":"Poshmark","price":"$47","title":"listing title","url":"https://…"}]}
+{"status":"found|similar|not_found","source":{"site":"Macy's","title":"page title","url":"https://…"},"product_name":"","model_name":"","official_color":"","material":"","dimensions":"","country":"","retail_price":"","other_facts":[""],"similar":[{"title":"","url":""}],"prices":[{"site":"Poshmark","price":"$47","title":"listing title","url":"https://…","sold":false}]}
 - "material": the materials and composition exactly as the page gives them ("100% cotton; leather trim").
 - "dimensions": as the page gives them ("13.4\\"H x 16.5\\"W x 6.3\\"D").
 - "country": where it was made, only if the page names a country ("Made in China"); "Imported" is not a country — leave it "".
@@ -168,12 +170,16 @@ export function checkLookup(raw: Partial<ProductLookup> | null | undefined, bran
   similar = similar.filter((x) => !isResale(x.url) && !isNeverUsed(x.url));
   const seen = new Set<string>();
   const prices: PriceLink[] = (Array.isArray(r.prices) ? r.prices : [])
-    .map((x) => ({
-      site: str((x as PriceLink)?.site, 60) || hostOf(String((x as PriceLink)?.url ?? "")),
-      price: str((x as PriceLink)?.price, 30),
-      title: str((x as PriceLink)?.title, 200),
-      url: String((x as PriceLink)?.url ?? ""),
-    }))
+    .map((x) => {
+      const p: PriceLink = {
+        site: str((x as PriceLink)?.site, 60) || hostOf(String((x as PriceLink)?.url ?? "")),
+        price: str((x as PriceLink)?.price, 30),
+        title: str((x as PriceLink)?.title, 200),
+        url: String((x as PriceLink)?.url ?? ""),
+      };
+      if ((x as PriceLink)?.sold === true || /\bsold\b/i.test(p.title)) p.sold = true;
+      return p;
+    })
     .filter((x) => /^https?:\/\//.test(x.url) && !isNeverUsed(x.url) && !isListPage(x.url) && /\d/.test(x.price))
     .filter((x) => !seen.has(x.url) && Boolean(seen.add(x.url)))
     .slice(0, 12);
@@ -306,4 +312,119 @@ export function keepSearchedOnly(lookup: ProductLookup, seen: Map<string, string
     }
   }
   return lookup;
+}
+
+/** Every result title the web search returned, by address — the page's own words, not the model's. */
+export function searchedTitles(content: unknown[]): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const b of content as { type?: string; content?: unknown }[])
+    if (b?.type === "web_search_tool_result" && Array.isArray(b.content))
+      for (const r of b.content as { url?: string; title?: string }[]) {
+        const k = /^https?:\/\//.test(String(r?.url ?? "")) ? urlKey(String(r.url)) : "";
+        const t = String(r?.title ?? "").replace(/\s+/g, " ").trim();
+        if (k && t && !out.has(k)) out.set(k, t.slice(0, 200));
+      }
+  return out;
+}
+
+// Words that name any piece, not this one: they cannot tell two rings apart.
+const COMMON = new Set(
+  `the and with for from new nwt nwot vintage womens women mens men size sizes ring rings band necklace necklaces bracelet bracelets
+  earring earrings pendant charm charms brooch pin jewelry jewellery sterling silver gold rose yellow white plated tone tones metal 925 s925 14k 18k 10k
+  clear cubic zirconia stone stones crystal crystals pave halo set authentic genuine original retired rare
+  dress shirt top tee blouse sweater jacket coat jeans pants skirt shoes boots bag purse wallet case`.split(/\s+/).filter(Boolean),
+);
+
+/** The item's number (190986CZ) and names (Elegant Sparkle), from the listing and the found page. */
+export function itemMarks(l: ListingResult, r: ProductLookup): { codes: string[]; names: string[][] } {
+  const spec = (l.item_specifics ?? {}) as Record<string, unknown>;
+  const val = (k: string) => {
+    const v = spec[k];
+    return Array.isArray(v) ? v.join(" ") : String(v ?? "");
+  };
+  const brandWords = new Set(String(l.brand ?? "").toLowerCase().split(/[^a-z0-9]+/).filter(Boolean));
+  // A one-word style from eBay's list (Halo, Cocktail, Solitaire) fits many
+  // pieces: from her listing a name needs two words; the found page's own
+  // name and number count as they are.
+  const pieces: [string, number][] = [
+    [val("Model"), 2],
+    [val("MPN"), 2],
+    [val("Style Number"), 2],
+    [val("Style"), 2],
+    [r.model_name ?? "", 1],
+    [r.product_name ?? "", 1],
+  ];
+  if (r.status === "found" && r.source) pieces.push([lastPart(r.source.url).replace(/[-_]+/g, " "), 1]);
+  const codes = new Set<string>();
+  const names: string[][] = [];
+  for (const [piece, least] of pieces) {
+    for (const tok of piece.toUpperCase().split(/[^A-Z0-9-]+/)) {
+      const t = tok.replace(/-/g, "");
+      if (t.length >= 6 && (t.match(/\d/g) ?? []).length >= 3 && /[A-Z]/.test(t)) codes.add(t);
+      else if (t.length >= 6 && /^\d+$/.test(t)) codes.add(t);
+    }
+    const words = piece
+      .toLowerCase()
+      .split(/[^a-z]+/)
+      .filter((w) => w.length >= 3 && !COMMON.has(w) && !brandWords.has(w));
+    if (new Set(words).size >= least) names.push([...new Set(words)]);
+  }
+  const seen = new Set<string>();
+  return {
+    codes: [...codes],
+    names: names.filter((n) => {
+      const k = n.join(" ");
+      return !seen.has(k) && Boolean(seen.add(k));
+    }),
+  };
+}
+
+/** Does this listing's title or address name THIS item? */
+export function namesTheItem(text: string, marks: { codes: string[]; names: string[][] }, brand = ""): boolean {
+  const low = text.toLowerCase().replace(/%20|[-_/.+]/g, " ");
+  const flat = low.replace(/[^a-z0-9]/g, "");
+  if (marks.codes.some((c) => flat.includes(c.toLowerCase()))) return true;
+  const words = new Set(low.split(/[^a-z0-9]+/));
+  if (marks.names.some((n) => n.every((w) => words.has(w) || (w.length >= 5 && flat.includes(w))))) return true;
+  // Nothing to tell this item by: the brand at least.
+  if (!marks.codes.length && !marks.names.length) {
+    const b = brand.toLowerCase().replace(/[^a-z0-9]/g, "");
+    return !b || flat.includes(b);
+  }
+  return false;
+}
+
+/**
+ * The price links she sees (the seller, 12 Dec 2026): each with the title the
+ * search result itself gave, and only those whose title or address names this
+ * item — its number or its name. Sold ones are marked; activeFirst() then
+ * keeps them only when no active one is left.
+ */
+export function choosePrices(r: ProductLookup, l: ListingResult, titles: Map<string, string>): PriceLink[] {
+  const marks = itemMarks(l, r);
+  const own = r.status === "found" && r.source ? urlKey(r.source.url) : "";
+  const kept = (r.prices ?? [])
+    .map((p) => {
+      const title = titles.get(urlKey(p.url)) ?? p.title;
+      const q: PriceLink = { ...p, title };
+      if (/\bsold\b/i.test(title)) q.sold = true;
+      return q;
+    })
+    .filter((p) => {
+      if (own && urlKey(p.url) === own) return true;
+      let path = "";
+      try {
+        path = decodeURIComponent(new URL(p.url).pathname);
+      } catch {
+        path = p.url;
+      }
+      return namesTheItem(`${p.title} ${path}`, marks, String(l.brand ?? ""));
+    });
+  return kept;
+}
+
+/** Active listings when there are any; sold ones only when nothing is for sale (the seller, 12 Dec 2026). */
+export function activeFirst(prices: PriceLink[]): PriceLink[] {
+  const active = prices.filter((p) => !p.sold);
+  return active.length ? active : prices;
 }

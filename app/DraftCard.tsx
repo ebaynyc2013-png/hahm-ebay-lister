@@ -523,24 +523,28 @@ function DraftBody({ group: g, photoById, accountKey, onGroupEdit, onEdit, onRen
                   : [];
               // A page that lists many items is no price of this item, also
               // on drafts written before that rule (the seller, 12 Dec 2026).
-              const all = [...store, ...(lk.prices ?? []).filter((p) => !store.some((s) => s.url === p.url))].filter(
-                (p) => !isListPage(p.url),
-              );
+              const all: { site: string; price: string; url: string; title?: string; sold?: boolean }[] = [
+                ...store,
+                ...(lk.prices ?? []).filter((p) => !store.some((s) => s.url && s.url === p.url)),
+              ].filter((p) => !p.url || !isListPage(p.url));
               if (!all.length) return null;
               return (
                 <span className="hint retail-hint">
                   Prices online:{" "}
                   {all.map((p, i) => (
-                    <span key={p.url}>
+                    <span key={`${i}-${p.url}`}>
                       {i ? " · " : ""}
-                      <a
-                        href={p.url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        title={"title" in p && p.title ? String(p.title) : undefined}
-                      >
-                        {p.site} {p.price} ↗
-                      </a>
+                      {p.url ? (
+                        <a href={p.url} target="_blank" rel="noopener noreferrer" title={p.title || undefined}>
+                          {p.site} {p.price}
+                          {p.sold ? " SOLD" : ""} ↗
+                        </a>
+                      ) : (
+                        // The brand's page did not open for a check: its price, no link (12 Dec 2026).
+                        <span>
+                          {p.site} {p.price}
+                        </span>
+                      )}
                     </span>
                   ))}
                 </span>

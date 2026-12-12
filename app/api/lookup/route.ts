@@ -9,14 +9,17 @@ import { toImageBlock, type ImageBlock } from "@/lib/images";
 import {
   LOOKUP_RULES,
   checkLookup,
+  activeFirst,
+  choosePrices,
   keepSearchedOnly,
   lookupMessage,
   needsLookup,
+  searchedTitles,
   searchedUrls,
   type ProductLookup,
 } from "@/lib/product-lookup";
 import { parseDraftListing, routerImagesSchema } from "@/lib/validation";
-import { deadLinks } from "@/lib/link-check";
+import { linkStates } from "@/lib/link-check";
 
 export const maxDuration = 120;
 
@@ -94,15 +97,23 @@ async function handle(req: NextRequest) {
     // Only links the search really returned: a made-up address opens another
     // page or a whole category (the seller, 12 Dec 2026).
     const lookup = keepSearchedOnly(checkLookup(raw, String(listing.brand ?? "")), searchedUrls(seenBlocks));
+    // Only listings of THIS item, by its number or name in the search
+    // result's own title, active first, sold only when nothing is for sale
+    // (the seller, 12 Dec 2026: a Poshmark "Elegant Sparkle" price was
+    // another Pandora ring).
+    lookup.prices = choosePrices(lookup, listing, searchedTitles(seenBlocks));
     // Every link is opened before it is shown: a page that is certainly not
     // there is dropped, and a source page that is gone takes its facts with it
-    // — nothing could be read from it (the seller, 10 Dec 2026).
-    const dead = await deadLinks([
+    // — nothing could be read from it (the seller, 10 Dec 2026). A brand page
+    // that would not open for us keeps its facts but loses its link: she
+    // could not open it either (12 Dec 2026).
+    const states = await linkStates([
       lookup.source?.url ?? "",
       ...(lookup.prices ?? []).map((p) => p.url),
       ...(lookup.similar ?? []).map((x) => x.url),
       ...(lookup.resale ?? []).map((x) => x.url),
     ]);
+    const dead = new Set([...states].filter(([, st]) => st === "dead").map(([u]) => u));
     if (dead.size) {
       lookup.prices = (lookup.prices ?? []).filter((p) => !dead.has(p.url));
       lookup.similar = (lookup.similar ?? []).filter((x) => !dead.has(x.url));
@@ -115,6 +126,14 @@ async function handle(req: NextRequest) {
         lookup.error = "The page the search found does not open any more, so nothing was taken from it.";
       }
     }
+    if (lookup.source && lookup.source.url && states.get(lookup.source.url) === "unsure") {
+      const was = lookup.source.url;
+      console.log(`[lookup] source page would not open for a check, link hidden: ${was}`);
+      lookup.prices = (lookup.prices ?? []).filter((p) => p.url !== was);
+      lookup.source = { ...lookup.source, url: "" };
+    }
+    // Active listings first; sold ones only when none of those opens.
+    lookup.prices = activeFirst(lookup.prices ?? []);
     // Each search is billed on top of the tokens: $10 per 1,000. Kept as a
     // line of its own so the card's total counts it too.
     if (searches)

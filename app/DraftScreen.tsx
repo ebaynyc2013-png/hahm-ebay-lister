@@ -432,9 +432,16 @@ function LookupBox({ lookup: r }: { lookup: ProductLookup }) {
       {r.status === "found" && r.source && (
         <p>
           <b>Found online:</b>{" "}
-          <a href={r.source.url} target="_blank" rel="noopener noreferrer">
-            {r.product_name || r.source.title} — {r.source.site} ↗
-          </a>
+          {r.source.url ? (
+            <a href={r.source.url} target="_blank" rel="noopener noreferrer">
+              {r.product_name || r.source.title} — {r.source.site} ↗
+            </a>
+          ) : (
+            // The page would not open for a check, so no link she cannot open (12 Dec 2026).
+            <span>
+              {r.product_name || r.source.title} — {r.source.site} (the page did not open for a check, so no link)
+            </span>
+          )}
           {r.changed?.length ? ` · Updated: ${r.changed.join(" · ")}` : " · Nothing needed to change"}
           {cost}
         </p>
