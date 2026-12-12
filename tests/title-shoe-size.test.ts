@@ -161,11 +161,16 @@ describe("both shoe sizes always stay (the seller, 21 Nov 2026)", () => {
 });
 
 describe("New With Tags", () => {
-  it("stays in the title, like Damaged and For Parts", () => {
-    const t = "Anthropologie Green Wrap Dress M Medium New With Tags";
-    expect(optimizeTitle({ title: t, description: "" })).toBe(t);
-    expect(optimizeTitle({ title: "Zara Black Blazer S Small NWT", description: "" })).toBe(
-      "Zara Black Blazer S Small NWT",
+  // Her Vendoo formula (12 Dec 2026): never in the title; new goes in the
+  // Condition field. Damaged and For Parts still stay.
+  it("never stays in the title", () => {
+    expect(optimizeTitle({ title: "Anthropologie Green Wrap Dress M Medium New With Tags", description: "" })).toBe(
+      "Anthropologie Green Wrap Dress M Medium",
     );
+    expect(optimizeTitle({ title: "Zara Black Blazer S Small NWT", description: "" })).toBe("Zara Black Blazer S Small");
+    expect(optimizeTitle({ title: "Coach Black Leather Wallet Brand New", description: "" })).toBe("Coach Black Leather Wallet");
+    expect(optimizeTitle({ title: "Sony Black Headphones For Parts", description: "" })).toBe("Sony Black Headphones For Parts");
+    // "New Balance" is a brand, not a marker.
+    expect(optimizeTitle({ title: "New Balance Gray 990 Sneakers Size 9", description: "" })).toContain("New Balance");
   });
 });

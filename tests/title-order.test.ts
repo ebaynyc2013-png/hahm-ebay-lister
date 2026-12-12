@@ -28,8 +28,8 @@ describe("the title rules in the prompt", () => {
 
   it("carries the seller's word order", () => {
     const at = (s: string) => prompt.indexOf(s);
-    // Vintage+era, brand, colour, distinguishing, collection, item word, size,
-    // details, second variant, damaged, aesthetics — in that order.
+    // Her Vendoo formula (12 Dec 2026): vintage+era, brand, colour, material,
+    // model, item word, details, second variant, size, damaged, aesthetic.
     const steps = [
       "1. Vintage and era",
       "2. Brand",
@@ -37,10 +37,10 @@ describe("the title rules in the prompt", () => {
       "4. Material",
       "5. Model, style, collection or line name",
       "6. The item word",
-      "7. Size or measurement",
-      "8. Construction details",
-      "9. A second variant",
-      '10. "Damaged", "For Parts" or "New With Tags"',
+      "7. Construction details",
+      "8. A second variant",
+      "9. Size or measurement",
+      '10. "Damaged" or "For Parts"',
       "11. Aesthetic, last",
     ];
     for (const s of steps) expect(at(s), s).toBeGreaterThan(-1);

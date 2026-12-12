@@ -12,9 +12,8 @@
 import { foreignSizeInDescription, foreignSizeInTitle } from "./foreign-size";
 import { ringSizeInDescription, ringSizeInTitle } from "./ring-size";
 import { otherSizeInDescription, otherSizeInTitle } from "./size-conversions";
-import { fitTitle } from "./title-fit";
 import { fillWithAesthetic, jewelryTitleRules } from "./jewelry-title";
-import { titleFormula } from "./title-formula";
+import { fitByFormula, titleFormula } from "./title-formula";
 import { shoeSizeInDescription, shoeSizesInTitle } from "./title-shoe-size";
 import type { ListingResult } from "./types";
 
@@ -22,8 +21,8 @@ import type { ListingResult } from "./types";
 export function titleWithSizes(title: string, l: ListingResult): string {
   const x = { ...l, title };
   // The seller's title formula and jewellery rules hold after a rewrite too (12 Dec 2026).
-  const t = foreignSizeInTitle(shoeSizesInTitle(fitTitle(jewelryTitleRules(titleFormula(title, x), x), 80), x, 80), x, 80);
-  return fillWithAesthetic(fitTitle(otherSizeInTitle(ringSizeInTitle(t, x), x), 80), x);
+  const t = foreignSizeInTitle(shoeSizesInTitle(fitByFormula(jewelryTitleRules(titleFormula(title, x), x), x, 80), x, 80), x, 80);
+  return fillWithAesthetic(fitByFormula(otherSizeInTitle(ringSizeInTitle(t, x), x), x, 80), x);
 }
 
 /** The description's Size line with both sizes; `l.title` is the final title. */

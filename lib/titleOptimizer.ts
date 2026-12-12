@@ -3,7 +3,7 @@ import { NOT_IN_TITLE } from "@/lib/aesthetics";
 import { shoeSizesInTitle } from "@/lib/title-shoe-size";
 import { teeInTitle } from "@/lib/title-tee";
 import { foreignSizeInTitle } from "@/lib/foreign-size";
-import { fitTitle } from "@/lib/title-fit";
+import { fitByFormula } from "@/lib/title-formula";
 
 export const EBAY_TITLE_LIMIT = 80;
 
@@ -19,8 +19,9 @@ const Q = "['’]"; // straight or curly apostrophe
  * letter and word, both from eBay's charts, and "Tee" beside "T-Shirt".)
  *
  *   - gender words: she never spends title space on them
- *   - condition wording, except "Damaged", "For Parts" and "New With Tags",
- *     which she wants at the end
+ *   - condition wording, except "Damaged" and "For Parts", which she wants
+ *     at the end; "New With Tags" and "NWT" never (her Vendoo formula,
+ *     12 Dec 2026): new goes in the Condition field
  *   - Barbie (a trademark) and Gypsy (a slur): listings carrying either are
  *     taken down. Both remain fine as item specifics.
  */
@@ -33,6 +34,10 @@ const NEVER_IN_TITLE: RegExp[] = [
   /\b(?:excellent|great|good|very good|gently used|like new|mint)\s+condition\b/gi,
   /\b(?:euc|guc|vguc)\b/gi,
   /\bpre[\s-]?owned\b/gi,
+  /\bnew\s+with(?:out)?\s+tags\b/gi,
+  /\bnew\s+in\s+box\b/gi,
+  /\b(?:NWT|NWOT|NWB|NIB)\b/g,
+  /\bbrand\s+new\b/gi,
   ...NOT_IN_TITLE.map((w) => new RegExp(`\\b${w}\\b`, "gi")),
 ];
 
@@ -64,7 +69,9 @@ export function xWords(title: string): string {
 
 export function optimizeTitle(listing: ListingResult): string {
   // Too long: whole words go from the end, never half a word (13 Nov 2026).
-  const normalized = fitTitle(String(listing.title || ""), EBAY_TITLE_LIMIT);
+  // Over 80, her order (12 Dec 2026): the aesthetic, the word "Size", the
+  // full size word, the details — then whole words from the end.
+  const normalized = fitByFormula(String(listing.title || ""), listing, EBAY_TITLE_LIMIT);
   const stripped = xWords(stripNeverInTitle(normalized, listing.brand) || normalized);
   // The one thing this adds: a shoe's second size, read off eBay's chart.
   const title = foreignSizeInTitle(

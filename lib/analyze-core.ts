@@ -36,12 +36,11 @@ import { foreignSizeInDescription, italianSizeFix } from "@/lib/foreign-size";
 import { ringSizeInDescription, ringSizeInTitle } from "@/lib/ring-size";
 import { otherSizeInDescription, otherSizeInTitle } from "@/lib/size-conversions";
 import { shoeSizeInDescription } from "@/lib/title-shoe-size";
-import { fitTitle } from "@/lib/title-fit";
 import { vintageFromAnalysis, vintageTitle } from "@/lib/vintage";
 import { excellentWithoutFlaw, tidyConditionNotes } from "@/lib/condition-sync";
 import { ageWordsOut } from "@/lib/age-words";
 import { fillWithAesthetic, jewelryTitleRules } from "@/lib/jewelry-title";
-import { titleFormula } from "@/lib/title-formula";
+import { fitByFormula, titleFormula } from "@/lib/title-formula";
 import { fixDetailPlaces } from "@/lib/detail-places";
 import { applyPriceMarkup, priceMarkupPercent } from "@/lib/pricing";
 import type { AnalyzeRequestBody, ListingResult } from "@/lib/types";
@@ -302,7 +301,7 @@ export function finishListing(text: string, ctx: FinishContext): ListingResult {
   // A size not made in America: the title says both, the label's first
   // and the American one beside it — "Size 54 US 7", "EU 50 US 40",
   // "EU 104 US 4T" (the seller, 16 Nov 2026).
-  listing.title = fitTitle(otherSizeInTitle(ringSizeInTitle(listing.title, listing), listing), 80);
+  listing.title = fitByFormula(otherSizeInTitle(ringSizeInTitle(listing.title, listing), listing), listing, 80);
   // Toward 80 with the aesthetic, for clothing and fashion accessories
   // (the seller, 12 Dec 2026).
   listing.title = fillWithAesthetic(listing.title, listing);

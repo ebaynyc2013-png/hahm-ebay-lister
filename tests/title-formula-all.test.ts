@@ -2,7 +2,9 @@
 // формулу для всего, что я когда-либо буду выставлять") — the Vendoo formula.
 import { describe, expect, it } from "vitest";
 import {
+  brandCase,
   colorWords,
+  fitByFormula,
   isFashion,
   noRepeatedWords,
   symbolsAndMarkers,
@@ -109,5 +111,36 @@ describe("the formula is in the writer's instructions", () => {
     expect(ANALYSIS_PROMPT).toContain("NO aesthetic for anything else");
     expect(ANALYSIS_PROMPT).toContain('"Original", "Authentic", "Genuine"');
     expect(ANALYSIS_PROMPT).toContain('"3.75x8"');
+  });
+});
+
+describe("her three choices of 12 Dec 2026", () => {
+  it("brand in normal case: Dkny, not DKNY", () => {
+    expect(brandCase("DKNY Jeans Blue Denim Shirt Dress L Large", "DKNY Jeans")).toBe("Dkny Jeans Blue Denim Shirt Dress L Large");
+    expect(brandCase("UGG Chestnut Suede Classic Short Boots Size 8", "UGG")).toBe("Ugg Chestnut Suede Classic Short Boots Size 8");
+    // Model numbers and sizes keep their capitals; dotted brands stay.
+    expect(brandCase("Netgear Black Nighthawk R7000 AC1900 WiFi Router", "Netgear")).toBe("Netgear Black Nighthawk R7000 AC1900 WiFi Router");
+    expect(brandCase("A.P.C. Black Jeans", "A.P.C.")).toBe("A.P.C. Black Jeans");
+    expect(titleFormula("DKNY Black Wool Coat XL X-Large", L({ brand: "DKNY", item_type: "Coat" }))).toBe("Dkny Black Wool Coat XL X-Large");
+  });
+
+  it("size after the details, in the instructions", () => {
+    expect(ANALYSIS_PROMPT).toContain("AFTER the details and the second variant");
+    expect(ANALYSIS_PROMPT).toContain('"Dkny Jeans", never "DKNY Jeans"');
+    expect(ANALYSIS_PROMPT).not.toContain("ALWAYS right after the item word");
+  });
+
+  it("over 80: the aesthetic, then the size word, then details — the size stays", () => {
+    const l = L({ brand: "Chloe", item_type: "Long Wallet", aesthetics: ["Old Money"] });
+    // 84 characters with the aesthetic: it goes first.
+    const t = "Chloe Black Leather Long Wallet Credit Card Slots Snap Closure Zip Pocket 3.75x8 Old Money";
+    expect(fitByFormula(t, l)).toBe("Chloe Black Leather Long Wallet Credit Card Slots Snap Closure Zip Pocket 3.75x8");
+    // Still over: details just before the size go, never the size.
+    const d = L({ brand: "Prada", item_type: "Dress Pants", aesthetics: ["Office Siren"] });
+    const p = "Prada Black Virgin Wool Straight Leg Dress Pants Side Trim Pleated Front Trousers L Large Office Siren";
+    const out = fitByFormula(p, d);
+    expect(out.length).toBeLessThanOrEqual(80);
+    expect(out).toMatch(/Dress Pants/);
+    expect(out).toMatch(/\bL( Large)?$/);
   });
 });
