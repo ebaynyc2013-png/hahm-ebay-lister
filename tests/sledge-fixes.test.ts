@@ -22,7 +22,7 @@ describe("a long title loses whole words, never half a word", () => {
     const { patch } = applyRevision(l, {
       title: "Sledge USA Navy Blue Rhinestone Crown V-Neck Long Sleeve T-Shirt Tee M Medium Rocker",
     });
-    expect(patch.title).toBe("Sledge USA Navy Blue Rhinestone Crown V-Neck Long Sleeve T-Shirt Tee M Medium");
+    expect(patch.title).toBe("Sledge USA Navy Blue Rhinestone Crown V Neck Long Sleeve T-Shirt Tee M Medium");
   });
 });
 

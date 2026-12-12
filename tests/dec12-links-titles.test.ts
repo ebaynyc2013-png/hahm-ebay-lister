@@ -32,11 +32,12 @@ describe("jewellery title rules (12 Dec 2026)", () => {
     expect(fillWithAesthetic("Pandora Clear CZ Sterling Silver Radiant Elegance Ring Size EU 56 US 7.5", l)).toBe(
       "Pandora Clear CZ Sterling Silver Radiant Elegance Ring Size EU 56 US 7.5",
     );
-    // Never Classic or Party; clothing is left to the model.
+    // Never Classic or Party.
     expect(fillWithAesthetic("Tiffany Sterling Silver Heart Tag Necklace 18in", { ...l, aesthetics: ["Classic"] })).toBe(
       "Tiffany Sterling Silver Heart Tag Necklace 18in",
     );
-    expect(fillWithAesthetic("Gap Blue Shirt", { item_type: "Shirt", aesthetics: ["Preppy"] } as ListingResult)).toBe("Gap Blue Shirt");
+    // Clothing takes it too now (her formula for every category, 12 Dec 2026).
+    expect(fillWithAesthetic("Gap Blue Shirt", { item_type: "Shirt", aesthetics: ["Preppy"] } as ListingResult)).toBe("Gap Blue Shirt Preppy");
   });
   it("puts Band right before Ring", () => {
     expect(bandBeforeRing("Tiffany Band Sterling Silver Ring Size 7")).toBe("Tiffany Sterling Silver Band Ring Size 7");

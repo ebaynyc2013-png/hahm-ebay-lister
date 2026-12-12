@@ -41,6 +41,7 @@ import { vintageFromAnalysis, vintageTitle } from "@/lib/vintage";
 import { excellentWithoutFlaw, tidyConditionNotes } from "@/lib/condition-sync";
 import { ageWordsOut } from "@/lib/age-words";
 import { fillWithAesthetic, jewelryTitleRules } from "@/lib/jewelry-title";
+import { titleFormula } from "@/lib/title-formula";
 import { fixDetailPlaces } from "@/lib/detail-places";
 import { applyPriceMarkup, priceMarkupPercent } from "@/lib/pricing";
 import type { AnalyzeRequestBody, ListingResult } from "@/lib/types";
@@ -280,6 +281,10 @@ export function finishListing(text: string, ctx: FinishContext): ListingResult {
   // Vintage and Antique only where she said so; no steel stamp as a
   // brand (the seller, 12 Dec 2026) — before the description copies the title.
   ageWordsOut(listing, ctx.sellerNotes);
+  // Her title formula for every category (the seller, 12 Dec 2026): her
+  // colour words, no seller markers or symbols, each word once, and no
+  // aesthetic on anything that is not fashion.
+  listing.title = titleFormula(listing.title, listing);
   // Jewellery: no second "Silver" or "Gold" beside the metal, no "Clear"
   // before CZ, "Band" right before "Ring" (the seller, 12 Dec 2026).
   listing.title = jewelryTitleRules(listing.title, listing);
@@ -298,7 +303,8 @@ export function finishListing(text: string, ctx: FinishContext): ListingResult {
   // and the American one beside it — "Size 54 US 7", "EU 50 US 40",
   // "EU 104 US 4T" (the seller, 16 Nov 2026).
   listing.title = fitTitle(otherSizeInTitle(ringSizeInTitle(listing.title, listing), listing), 80);
-  // Toward 80 with the aesthetic, for jewellery (the seller, 12 Dec 2026).
+  // Toward 80 with the aesthetic, for clothing and fashion accessories
+  // (the seller, 12 Dec 2026).
   listing.title = fillWithAesthetic(listing.title, listing);
   const descriptionLines = (listing.description ?? "").trim().split(/\r?\n/);
 const firstContentIndex = descriptionLines.findIndex((line) => line.trim().length > 0);

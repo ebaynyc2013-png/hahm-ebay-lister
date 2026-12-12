@@ -34,14 +34,14 @@ describe("the title rules in the prompt", () => {
       "1. Vintage and era",
       "2. Brand",
       "3. Color",
-      "4. What tells this piece apart",
-      "5. Collection or line name",
+      "4. Material",
+      "5. Model, style, collection or line name",
       "6. The item word",
       "7. Size or measurement",
       "8. Construction details",
       "9. A second variant",
       '10. "Damaged", "For Parts" or "New With Tags"',
-      "11. Aesthetic tail",
+      "11. Aesthetic, last",
     ];
     for (const s of steps) expect(at(s), s).toBeGreaterThan(-1);
     for (let i = 1; i < steps.length; i++)
@@ -51,10 +51,12 @@ describe("the title rules in the prompt", () => {
   it("carries the trimming order", () => {
     const block = prompt.slice(prompt.indexOf("WHEN THE TITLE IS OVER 80"));
     const at = (s: string) => block.indexOf(s);
-    expect(at("1. a word that appears twice")).toBeLessThan(at('2. the word "Size"'));
-    expect(at('2. the word "Size"')).toBeLessThan(at("3. the construction detail"));
-    expect(at("3. the construction detail")).toBeLessThan(at("4. the aesthetic tail"));
-    expect(at("4. the aesthetic tail")).toBeLessThan(at("5. the full size word"));
+    // Her Vendoo formula (12 Dec 2026): the aesthetic goes first, then the
+    // size word (the size itself stays), then the details.
+    expect(at("1. a word that appears twice")).toBeGreaterThan(-1);
+    expect(at("1. a word that appears twice")).toBeLessThan(at("2. the aesthetic"));
+    expect(at("2. the aesthetic")).toBeLessThan(at("3. the size word"));
+    expect(at("3. the size word")).toBeLessThan(at("4. the construction detail"));
   });
 
   it("trims a repeated word first, never the second variant itself", () => {

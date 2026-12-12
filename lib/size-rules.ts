@@ -14,14 +14,15 @@ import { ringSizeInDescription, ringSizeInTitle } from "./ring-size";
 import { otherSizeInDescription, otherSizeInTitle } from "./size-conversions";
 import { fitTitle } from "./title-fit";
 import { fillWithAesthetic, jewelryTitleRules } from "./jewelry-title";
+import { titleFormula } from "./title-formula";
 import { shoeSizeInDescription, shoeSizesInTitle } from "./title-shoe-size";
 import type { ListingResult } from "./types";
 
 /** The title with both sizes, as the first writing gives them. */
 export function titleWithSizes(title: string, l: ListingResult): string {
   const x = { ...l, title };
-  // The seller's jewellery rules hold after a rewrite too (12 Dec 2026).
-  const t = foreignSizeInTitle(shoeSizesInTitle(fitTitle(jewelryTitleRules(title, x), 80), x, 80), x, 80);
+  // The seller's title formula and jewellery rules hold after a rewrite too (12 Dec 2026).
+  const t = foreignSizeInTitle(shoeSizesInTitle(fitTitle(jewelryTitleRules(titleFormula(title, x), x), 80), x, 80), x, 80);
   return fillWithAesthetic(fitTitle(otherSizeInTitle(ringSizeInTitle(t, x), x), 80), x);
 }
 

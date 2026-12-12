@@ -10,6 +10,7 @@
 // aesthetic the model chose at the end when it fits. Client-safe.
 
 import type { ListingResult } from "./types";
+import { isFashion } from "./title-formula";
 
 const JEWELRY =
   /\b(?:rings?|necklaces?|pendants?|bracelets?|bangles?|earrings?|brooch(?:es)?|charms?|anklets?|chokers?|lockets?|jewel(?:le)?ry)\b/i;
@@ -84,15 +85,23 @@ const NOT_AN_AESTHETIC = /^(?:professional|casual|classic|formal|party|barbie|gy
 
 /**
  * As close to 80 as it goes (the seller, 12 Dec 2026: "ты должна стремиться к
- * 80"): a jewellery title under 75 characters without an aesthetic at its end
- * takes the first aesthetic the model chose for it that still fits. Last step,
- * after both sizes are in.
+ * 80"): her formula ends every clothing and fashion-accessory title with an
+ * aesthetic — jewellery, clothing, shoes, bags — and nothing else. A title
+ * without one takes the first aesthetic the model chose that still fits in
+ * 80; Supreme always takes Streetwear or Hypebeast. Last step, after both
+ * sizes are in.
  */
 export function fillWithAesthetic(title: string, l: ListingResult, limit = 80): string {
-  if (!isJewelry(l) || title.length >= 75) return title;
-  const names = (l.aesthetics ?? []).map((a) => String(a ?? "").trim()).filter((a) => a && !NOT_AN_AESTHETIC.test(a));
+  if (!isFashion(l)) return title;
+  const chosen = (l.aesthetics ?? []).map((a) => String(a ?? "").trim());
+  const supreme = /^\s*supreme\b/i.test(String(l.brand ?? ""));
+  const names = [...chosen, ...(supreme ? ["Streetwear", "Hypebeast"] : [])].filter(
+    (a) => a && !NOT_AN_AESTHETIC.test(a) && (!/^coquette$/i.test(a) || !/\bmen\b|menswear/i.test(String(l.category_path ?? ""))),
+  );
   const low = title.toLowerCase();
-  if (names.some((n) => low.includes(n.toLowerCase()))) return title;
+  const pool = [...chosen.filter(Boolean), ...names];
+  if (pool.some((n) => n && new RegExp(`(?:^|\\s)${n.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?:\\s|$)`).test(low)))
+    return title;
   const fit = names.find((n) => title.length + 1 + n.length <= limit);
   return fit ? `${title} ${fit}` : title;
 }
