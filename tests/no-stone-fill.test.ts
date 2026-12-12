@@ -71,7 +71,8 @@ describe("a plain metal piece gets eBay's 'No Stone'", () => {
   });
 
   it("tells the AI the rule, for every kind of jewellery", () => {
-    const prompt: string = sent[0].messages[0].content.at(-1).text;
+    // The rules travel in the cached system part (12 Dec 2026).
+    const prompt: string = `${sent[0].messages[0].content.at(-1).text}\n${(sent[0].system ?? []).map((b: { text: string }) => b.text).join("\n")}`;
     expect(prompt).toContain('eBay\'s own "No Stone"');
     expect(prompt).toContain("for every kind of jewellery");
   });

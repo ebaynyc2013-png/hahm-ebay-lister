@@ -26,6 +26,7 @@ import { guardApiRequest } from "@/lib/api-guard";
 import {
   parseDraftListing,
   imagesSchema,
+  routerImagesSchema,
   validationMessage,
 } from "@/lib/validation";
 import {
@@ -66,6 +67,13 @@ import { signReview } from "@/lib/review";
 import { withDeadline } from "@/lib/network";
 import { collectUsage, currentUsage } from "@/lib/ai-usage";
 export const maxDuration = 180;
+
+/** The small copies when the screen sent them and they are usable; otherwise the full photos. */
+function categoryPhotos(body: { categoryImages?: unknown }, full: ReturnType<typeof imagesSchema.parse>) {
+  if (!full.length) return full;
+  const small = routerImagesSchema.safeParse(body.categoryImages ?? []);
+  return small.success && small.data.length ? small.data : full;
+}
 export async function POST(req: NextRequest) {
   const denied = guardApiRequest(req);
   if (denied) return denied;
@@ -83,7 +91,10 @@ export async function POST(req: NextRequest) {
   ? null
   : await selectBestLeafCategory(
       listing,
-      images,
+      // The small on-screen copies are enough to tell what kind of thing it
+      // is; the full photos stay for the item specifics (12 Dec 2026, point 3
+      // of the review: about a sixth of the photo cost of this step).
+      categoryPhotos(body, images),
       // The categories she moved this kind of item to before (18 Nov 2026).
       rememberedCategoriesSchema.safeParse(body.categories ?? []).data ?? [],
     );

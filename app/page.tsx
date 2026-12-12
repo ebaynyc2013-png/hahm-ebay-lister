@@ -1002,6 +1002,8 @@ export default function Home() {
           const pr = await apiPost("/api/ebay/prepare", {
             listing: lookedUp,
             images: imgs,
+            // Small copies for choosing the category (12 Dec 2026).
+            ...(routerImages?.length ? { categoryImages: routerImages } : {}),
             enrich: true,
             // What she taught it (18 Nov 2026).
             rules: rulesToSend(await loadRules().catch(() => [])),

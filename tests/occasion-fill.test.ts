@@ -49,7 +49,8 @@ describe("Occasion gets several honest values, like Season (the seller, 31 Oct 2
   });
 
   it("tells the AI to give several, and never to pad", () => {
-    const prompt: string = sent[0].messages[0].content.at(-1).text;
+    // The rules travel in the cached system part (12 Dec 2026).
+    const prompt: string = `${sent[0].messages[0].content.at(-1).text}\n${(sent[0].system ?? []).map((b: { text: string }) => b.text).join("\n")}`;
     expect(prompt).toContain("give SEVERAL, the way Season gets every season");
     expect(prompt).toContain("is Casual and also Travel");
     expect(prompt).toContain("never add one to reach a number");
