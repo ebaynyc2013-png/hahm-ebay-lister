@@ -41,7 +41,7 @@ describe("the model is told the description rules of 27 Oct 2026", () => {
 
   it("asks for hashtags and 13 Etsy tags by her rules of 12 Dec 2026, outside the description", () => {
     expect(prompt).toContain('"hashtags": 5 hashtags on one line shared by Depop, Poshmark and Mercari');
-    expect(prompt).toContain("CLOTHING AND SHOES: aesthetic, aesthetic, the season, by the item itself");
+    expect(prompt).toContain("CLOTHING AND SHOES (hats, scarves and gloves too): aesthetic, aesthetic, the season, by the item itself");
     expect(prompt).toContain("JEWELLERY: aesthetics, with ONE detail in place 3");
     expect(prompt).toContain("EVERYTHING ELSE (bags, wallets, cases, accessories, home goods, collectibles): aesthetics, with ONE detail in place 3");
     expect(prompt).toContain("Valuable materials (everything else only) are a closed list");
