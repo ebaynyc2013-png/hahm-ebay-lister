@@ -226,11 +226,15 @@ export interface FinishContext {
 }
 
 /** The AI's answer (its JSON text) made into the listing the card shows. */
+const HATS_AND_SCARVES =
+  /\b(?:hats?|caps?|beanies?|berets?|fedoras?|bucket hats?|visors?|headbands?|earmuffs?|balaclavas?|scarf|scarves|shawls?|wraps?|pashminas?|bandanas?|snoods?|stoles?)\b/i;
+
 /** Which hashtag layout: clothing and shoes, jewellery, or anything else. */
 export function tagKind(l: ListingResult): TagKind {
   if (isJewelry(l)) return "jewelry";
   const what = [l.item_type, l.category_hint, l.category].filter(Boolean).join(" ");
-  return isFootwear(l) || CLOTHING.test(what) ? "clothing" : "other";
+  // Hats and scarves take a season like clothing (the seller, 12 Dec 2026).
+  return isFootwear(l) || CLOTHING.test(what) || HATS_AND_SCARVES.test(what) ? "clothing" : "other";
 }
 
 export function finishListing(text: string, ctx: FinishContext): ListingResult {
