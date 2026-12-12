@@ -136,6 +136,7 @@ export function sizesInTitle(
   usOnly: string,
   limit = 80,
   keepBoth = false,
+  tightBlock?: string,
 ): string {
   if (!marked.test(title)) return title;
   const tidy = (s: string) => s.replace(/\s{2,}/g, " ").trim();
@@ -150,7 +151,7 @@ export function sizesInTitle(
     if (v.length <= limit) return v;
   }
   if (keepBoth) {
-    const block = both.replace(/^Size\s+/, "");
+    const block = tightBlock ?? both.replace(/^Size\s+/, "");
     const v = tidy(trims[trims.length - 1].replace(marked, block));
     const kept = fitAround(v, block, limit);
     if (kept) return kept;

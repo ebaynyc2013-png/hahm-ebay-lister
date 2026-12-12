@@ -112,3 +112,21 @@ describe("a redirect that lost the item (12 Dec 2026)", () => {
     expect(lostTheItem("http://www.ebay.com/itm/206104057526", "https://www.ebay.com/itm/206104057526?x=1")).toBe(false);
   });
 });
+
+describe("her approved Pandora title (12 Dec 2026)", () => {
+  it("the lister's title steps give exactly her title", async () => {
+    const { titleWithSizes } = await import("@/lib/size-rules");
+    const { ringSizeInTitle } = await import("@/lib/ring-size");
+    const l = {
+      item_type: "Ring",
+      brand: "Pandora",
+      size: "EU 56",
+      aesthetics: ["Coquette"],
+    } as ListingResult;
+    const approved = "Pandora Clear CZ Sterling Silver Radiant Elegance Ring Size 56 US 7.5 Coquette";
+    expect(titleWithSizes("Pandora Clear CZ Sterling Silver Radiant Elegance Ring Size EU 56", l)).toBe(approved);
+    expect(approved.length).toBe(78);
+    // An old title with "EU" takes the new form.
+    expect(ringSizeInTitle("Pandora Heart Ring Size EU 56 US 7.5", l)).toBe("Pandora Heart Ring Size 56 US 7.5");
+  });
+});

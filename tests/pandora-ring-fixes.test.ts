@@ -104,7 +104,7 @@ describe("the seller's jewellery decisions of 29 Nov 2026", () => {
   it("jewellery title order: her Vendoo formula (12 Dec 2026)", () => {
     const p = buildProfiledAnalysisPrompt("auto");
     expect(p).toContain("JEWELLERY TITLE WORD ORDER");
-    expect(p).toContain('Example: "Pandora Clear CZ Sterling Silver Radiant Elegance Ring Size EU 56 US 7.5"');
+    expect(p).toContain('"Pandora Clear CZ Sterling Silver Radiant Elegance Ring Size 56 US 7.5 Coquette"');
     expect(p).toContain('"Band Ring" ONLY for a thin, plain band or a stackable band');
     expect(p).not.toContain("clear cubic zirconia, clear crystal and white diamonds take no colour word");
   });

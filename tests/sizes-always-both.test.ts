@@ -27,7 +27,7 @@ describe("a ring keeps both sizes in the title", () => {
 
   it("with room, the full form", () => {
     expect(ringSizeInTitle("Pandora Silver Halo Ring Size 56", ring)).toBe(
-      "Pandora Silver Halo Ring Size EU 56 US 7.5",
+      "Pandora Silver Halo Ring Size 56 US 7.5",
     );
   });
 
@@ -86,14 +86,14 @@ describe("a rewrite never takes a size away (search online, Update with notes)",
   it("the Pandora ring found online: title and description get both sizes", () => {
     const before: ListingResult = {
       ...ring,
-      title: "Pandora Silver Double Halo Ring Size EU 56 US 7.5",
-      description: "Pandora Silver Double Halo Ring Size EU 56 US 7.5\n\nBrand: Pandora\n\nSize: EU 56 (US 7.5)",
+      title: "Pandora Silver Double Halo Ring Size 56 US 7.5",
+      description: "Pandora Silver Double Halo Ring Size 56 US 7.5\n\nBrand: Pandora\n\nSize: EU 56 (US 7.5)",
     };
     const { patch } = applyRevision(before, {
       title: "Pandora Sparkling Double Halo Ring Size 56 Sterling Silver",
       description: "x\n\nBrand: Pandora\n\nRing Size: EU 56",
     });
-    expect(patch.title).toBe("Pandora Sparkling Double Halo Ring Size EU 56 US 7.5 Sterling Silver");
+    expect(patch.title).toBe("Pandora Sparkling Double Halo Ring Size 56 US 7.5 Sterling Silver");
     expect(patch.description).toContain("Size: EU 56 (US 7.5)");
     expect(patch.description?.split("\n")[0]).toBe(patch.title);
   });
@@ -109,8 +109,8 @@ describe("a rewrite never takes a size away (search online, Update with notes)",
   });
 
   it("a title the rewrite left as it was is not marked changed", () => {
-    const before: ListingResult = { ...ring, title: "Pandora Silver Halo Ring Size EU 56 US 7.5", description: "" };
-    const { changed } = applyRevision(before, { title: "Pandora Silver Halo Ring Size EU 56 US 7.5" });
+    const before: ListingResult = { ...ring, title: "Pandora Silver Halo Ring Size 56 US 7.5", description: "" };
+    const { changed } = applyRevision(before, { title: "Pandora Silver Halo Ring Size 56 US 7.5" });
     expect(changed).not.toContain("Title");
   });
 });

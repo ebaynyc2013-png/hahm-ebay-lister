@@ -2,7 +2,7 @@
 // inside circumference in millimetres, the same scale for every brand; a
 // British one is a letter. Buyers on eBay US look for the American number, so:
 //
-//   title          Size EU 54 US 7            (as marked, then American)
+//   title          Size 54 US 7               (no "EU" in the title, 12 Dec 2026; "UK" stays)
 //   description    Size: EU 54 (US 7)         (as marked, then American)
 //   Ring Size      the nearest value on eBay's list for the category
 //
@@ -157,7 +157,7 @@ export function ringSizeInDescription(description: string, l: ListingResult): st
 
 /**
  * The title says both sizes, the ring's own first (16 Nov 2026): "Size EU 54",
- * "EU 54", "Size 54", "UK N" → "Size EU 54 US 7". Tight for 80: the aesthetic
+ * "EU 54", "Size 54", "UK N" → "Size 54 US 7" (12 Dec 2026). Tight for 80: the aesthetic
  * tail goes first, then the word "Size", then whole words around the sizes —
  * both sizes stay (21 Nov 2026: a Pandora ring went out "Size 56" alone).
  */
@@ -166,10 +166,15 @@ export function ringSizeInTitle(title: string, l: ListingResult, limit = 80): st
   if (!r) return title;
   const value = r.system === "UK" ? String.raw`${r.value[0]}(?:${HALF}|1\/2)?` : r.value;
   const marked = new RegExp(
-    String.raw`\b(?:Size\s+)?(?:${r.system}|EUR)\s?${value}(?![\w/])(?:\s+US\s+\d{1,2}(?:\.\d+)?\b)?|\bSize\s+${value}(?![\w/])|\b${value}\s?(?:${r.system}|EUR)\b`,
+    String.raw`\b(?:Size\s+)?(?:${r.system}|EUR)\s?${value}(?![\w/])(?:\s+US\s+\d{1,2}(?:\.\d+)?\b)?|\bSize\s+${value}(?![\w/])(?:\s+US\s+\d{1,2}(?:\.\d+)?\b)?|\b${value}\s?(?:${r.system}|EUR)\b`,
     "i",
   );
-  return sizesInTitle(title, l, marked, `Size ${r.system} ${r.value} US ${r.us}`, `Size ${r.us}`, limit, true);
+  // A European ring size goes in the title without "EU": "Size 56 US 7.5"
+  // (the seller's approved Pandora title, 12 Dec 2026); the description's
+  // Size line still says "EU 56 (US 7.5)". A British letter keeps its "UK".
+  const both = r.system === "EU" ? `Size ${r.value} US ${r.us}` : `Size ${r.system} ${r.value} US ${r.us}`;
+  // Without room for "Size", the marker stays so the number is not bare: "EU 56 US 7.5".
+  return sizesInTitle(title, l, marked, both, `Size ${r.us}`, limit, true, `${r.system} ${r.value} US ${r.us}`);
 }
 
 // "7", "7.25", "7 1/4", "7½" → 7.25.

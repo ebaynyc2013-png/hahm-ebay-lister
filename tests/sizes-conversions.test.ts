@@ -64,10 +64,10 @@ describe("rings: Pandora's chart for every brand", () => {
     description: "Pandora Sterling Silver Heart Ring Size EU 54\n\nBrand: Pandora\n\nSize: EU 54",
   });
   it("title: both sizes, the ring's own first (16 Nov 2026)", () => {
-    expect(ringSizeInTitle(ring.title, ring)).toBe("Pandora Sterling Silver Heart Ring Size EU 54 US 7");
-    expect(ringSizeInTitle("Pandora Heart Ring Size 54", ring)).toBe("Pandora Heart Ring Size EU 54 US 7");
+    expect(ringSizeInTitle(ring.title, ring)).toBe("Pandora Sterling Silver Heart Ring Size 54 US 7");
+    expect(ringSizeInTitle("Pandora Heart Ring Size 54", ring)).toBe("Pandora Heart Ring Size 54 US 7");
     // Already complete — left as it is.
-    expect(ringSizeInTitle("Pandora Heart Ring Size EU 54 US 7", ring)).toBe("Pandora Heart Ring Size EU 54 US 7");
+    expect(ringSizeInTitle("Pandora Heart Ring Size 54 US 7", ring)).toBe("Pandora Heart Ring Size 54 US 7");
   });
   it("description: as marked, then American", () => {
     expect(ringSizeInDescription(ring.description, ring)).toContain("Size: EU 54 (US 7)");

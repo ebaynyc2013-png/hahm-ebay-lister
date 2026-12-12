@@ -295,7 +295,7 @@ export function finishListing(text: string, ctx: FinishContext): ListingResult {
     if (!isStatement(listing)) listing.item_specifics = withoutStatementStyle(listing.item_specifics);
   }
   // A size not made in America: the title says both, the label's first
-  // and the American one beside it — "Size EU 54 US 7", "EU 50 US 40",
+  // and the American one beside it — "Size 54 US 7", "EU 50 US 40",
   // "EU 104 US 4T" (the seller, 16 Nov 2026).
   listing.title = fitTitle(otherSizeInTitle(ringSizeInTitle(listing.title, listing), listing), 80);
   // Toward 80 with the aesthetic, for jewellery (the seller, 12 Dec 2026).
