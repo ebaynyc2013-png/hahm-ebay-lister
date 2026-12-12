@@ -77,6 +77,22 @@ export async function loadDraft(): Promise<WorkspaceDraft | null> {
     db.close();
   }
 }
+/**
+ * A photo as it is kept in the browser's storage: never a link to a file on
+ * the computer. A photo picked from a folder used to keep that file itself, so
+ * moving the folder before posting broke every save ("Failed to write blobs",
+ * 11 Nov 2026). The program has its own copies (the eBay-size JPEG and the
+ * analysis copy), so the link to the file is simply dropped (12 Dec 2026).
+ */
+export function storablePhoto(p: Photo): Photo {
+  if (typeof File !== "undefined" && p.original instanceof File) {
+    const { original: _file, ...rest } = p;
+    void _file;
+    return rest;
+  }
+  return p;
+}
+
 let queue: Promise<void> = Promise.resolve();
 export function saveDraft(draft: WorkspaceDraft): Promise<void> {
   queue = queue
@@ -86,7 +102,10 @@ export function saveDraft(draft: WorkspaceDraft): Promise<void> {
       try {
         await new Promise<void>((resolve, reject) => {
           const tx = db.transaction("workspace", "readwrite");
-          tx.objectStore("workspace").put(draft, "current");
+          tx.objectStore("workspace").put(
+            { ...draft, photos: draft.photos.map(storablePhoto) },
+            "current",
+          );
           tx.oncomplete = () => resolve();
           tx.onabort = () => reject(tx.error);
           tx.onerror = () => reject(tx.error);

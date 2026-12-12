@@ -50,6 +50,7 @@ import {
   rulesToSend,
 } from "@/lib/listing-memory";
 import { ListingMemoryPanel } from "./ListingMemoryPanel";
+import { MistakeLogPanel } from "./MistakeLogPanel";
 import {
   QUEUE_CHECK_MS,
   afterCheck,
@@ -833,7 +834,12 @@ export default function Home() {
           kind,
           item,
           notes: (g.notes || listing.seller_notes || "").slice(0, 2000),
-          changes: { title: changes.title, description: changes.description, specifics: changes.specifics },
+          changes: {
+            title: changes.title,
+            description: changes.description,
+            condition: changes.condition,
+            specifics: changes.specifics,
+          },
           known,
         });
         const data = (await readJson(res)) as {
@@ -1847,6 +1853,7 @@ export default function Home() {
       <BrandMemoryPanel />
       <TagMemoryPanel />
       <ListingMemoryPanel />
+      <MistakeLogPanel />
 
       <p className="footnote">
         Your photos are sent securely to sort and write listings, and are not

@@ -92,8 +92,46 @@ export function gradeForEbayCondition(value: string, accepted: string[]): Grade 
 // intended: "No stains, holes or pulls", "Faded print is part of the design".
 const FLAW =
   /\b(?:spots?|stain\w*|marks?|mark(?:ed|ings)|fad(?:e|ed|ing)|pill\w*|bobbl\w*|holes?|snag\w*|pulls?|pulled|tears?|torn|rips?|ripped|wear|worn|scratch\w*|scuff\w*|crack\w*|chip\w*|missing|discolou?r\w*|yellow(?:ed|ing)|fray\w*|loose|odou?r|smell\w*|dent\w*|tarnish\w*|repair\w*|mended|thinning|shrunk|shrinkage|damage\w*|defects?|flaws?|stretched|lint|uneven|bent|broken|peel\w*|cloudy|dull\w*|patina|residue|blemish\w*|imperfect\w*)\b/i;
-const NOT_A_FLAW =
-  /^\s*no\b|\bno (?:[\w-]+ ){0,4}(?:spots?|stains?|holes?|pulls?|snags?|tears?|marks?|odou?rs?|flaws?|damage|wear|pilling|scratch(?:es)?|scuffs?|chips?|cracks?|dents?|tarnish(?:ing)?|fading|fraying|rips?|discolou?ration|repairs?)\b|\bintact\b|\bpart of the design\b|\bby design\b|\bintended\b|\bin (?:good|great|excellent) shape\b|\bfree of\b|\bwithout\b/i;
+// Wording that says the piece is meant to look that way: the whole part is
+// not a flaw ("Faded print is part of the design").
+const BY_DESIGN = /\bpart of the design\b|\bby design\b|\bintended\b/i;
+// "no …", "without …", "free of …" up to the end of its part: what follows
+// is said to be absent. "Scratch-free" the same (12 Dec 2026).
+const NEGATION = /\b(?:no|without|free of|zero|nor)\b[^]*$/i;
+const FREE_WORD = /\b\w+-free\b/gi;
+const LINK_WORDS = /\b(?:or|and|any|visible|noticeable|obvious|major|other|signs? of|real)\b/gi;
+
+/**
+ * Whether one "•" point names a flaw (12 Dec 2026). The point is read part by
+ * part (split at "," ";" and "but"): "Light scratches on the lid, no chips"
+ * names the scratches although it also says "no chips"; "No stains, holes or
+ * pulls" names none — a part that is only flaw words carries on the "no" of
+ * the part before it.
+ */
+export function isFlawLine(line: string): boolean {
+  let negated = false;
+  for (const raw of String(line ?? "").split(/[,;]|\bbut\b/i)) {
+    const part = raw.replace(FREE_WORD, " ").trim();
+    if (!part) continue;
+    if (BY_DESIGN.test(part)) {
+      negated = false;
+      continue;
+    }
+    const neg = part.match(NEGATION);
+    const before = neg ? part.slice(0, neg.index) : part;
+    if (neg) {
+      if (FLAW.test(before)) return true;
+      negated = true;
+      continue;
+    }
+    // A part made only of flaw words after a "no": "…, holes or pulls".
+    const words = part.replace(LINK_WORDS, " ").split(/\s+/).filter(Boolean);
+    if (negated && words.length && words.every((w) => FLAW.test(w))) continue;
+    negated = false;
+    if (FLAW.test(part)) return true;
+  }
+  return false;
+}
 
 /**
  * The notes split into the grade phrase and its points. Reads both the
@@ -112,7 +150,7 @@ export function noteParts(notes: string | undefined): { lead: string; points: st
 
 /** The flaw points among the notes' "•" points. */
 export function flawLines(notes: string | undefined): string[] {
-  return noteParts(notes).points.filter((l) => FLAW.test(l) && !NOT_A_FLAW.test(l));
+  return noteParts(notes).points.filter(isFlawLine);
 }
 
 // The grade phrase that opens the notes — just the grade, no "looks great"
@@ -149,7 +187,7 @@ export function oneLineNotes(lead: string, points: string[]): string {
  */
 function keepPoints(points: string[], max: number): string[] {
   if (points.length <= max) return points;
-  const isFlaw = (l: string) => FLAW.test(l) && !NOT_A_FLAW.test(l);
+  const isFlaw = isFlawLine;
   const flaws = points.filter(isFlaw).length;
   let others = Math.max(0, max - flaws);
   return points.filter((l) => isFlaw(l) || others-- > 0);

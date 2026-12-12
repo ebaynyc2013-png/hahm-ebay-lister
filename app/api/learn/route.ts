@@ -20,7 +20,7 @@ async function handle(req: NextRequest) {
   } catch {
     return NextResponse.json({ ok: false, error: "Invalid request body." }, { status: 400 });
   }
-  if (!body.changes.title && !body.changes.description && !body.changes.specifics?.length)
+  if (!body.changes.title && !body.changes.description && !body.changes.condition && !body.changes.specifics?.length)
     return NextResponse.json({ ok: true, rules: [], usage: [] });
   try {
     const resp = await measuredMessage(

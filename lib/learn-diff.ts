@@ -51,6 +51,8 @@ export interface LearnBase {
   title: string;
   description: string;
   item_specifics: Record<string, string>;
+  /** Absent on cards written before 12 Dec 2026: then not compared. */
+  condition_notes?: string;
   category_id?: string;
   category_path?: string;
 }
@@ -60,6 +62,7 @@ export function baselineOf(l: ListingResult): LearnBase {
     title: l.title ?? "",
     description: l.description ?? "",
     item_specifics: { ...(l.item_specifics ?? {}) },
+    condition_notes: l.condition_notes ?? "",
     ...(l.category_id ? { category_id: l.category_id } : {}),
     ...(l.category_path ? { category_path: l.category_path } : {}),
   };
@@ -70,6 +73,7 @@ export interface CardChanges {
   title?: { before: string; after: string };
   description?: { before: string; after: string };
   specifics?: { name: string; before: string; after: string }[];
+  condition?: { before: string; after: string };
   category?: { before: string; after: string; id: string };
 }
 
@@ -85,6 +89,12 @@ export function cardChanges(base: LearnBase, now: ListingResult): CardChanges | 
     out.description = {
       before: base.description.slice(0, 6000),
       after: (now.description ?? "").slice(0, 6000),
+    };
+  // The condition notes too (12 Dec 2026: "Remember для всех полей").
+  if (base.condition_notes !== undefined && !same(base.condition_notes, now.condition_notes))
+    out.condition = {
+      before: base.condition_notes.slice(0, 2000),
+      after: (now.condition_notes ?? "").slice(0, 2000),
     };
   const nowSpecs = now.item_specifics ?? {};
   const names = new Set([...Object.keys(base.item_specifics), ...Object.keys(nowSpecs)]);
@@ -106,10 +116,11 @@ export function cardChanges(base: LearnBase, now: ListingResult): CardChanges | 
 }
 
 /** Whether the text changes need the AI (a category change alone does not). */
-export const needsRules = (c: CardChanges) => Boolean(c.title || c.description || c.specifics?.length);
+export const needsRules = (c: CardChanges) =>
+  Boolean(c.title || c.description || c.condition || c.specifics?.length);
 
 /** One rule, as the AI writes it and the seller reads it. */
-export const RULE_FIELDS = ["title", "description", "item_specifics"] as const;
+export const RULE_FIELDS = ["title", "description", "condition", "item_specifics"] as const;
 export type RuleField = (typeof RULE_FIELDS)[number];
 
 export interface SellerRule {
@@ -132,6 +143,7 @@ export const sellerRulesSchema = z.array(sellerRuleSchema).max(MAX_RULES);
 const FIELD_LABEL: Record<RuleField, string> = {
   title: "Title",
   description: "Description",
+  condition: "Condition notes",
   item_specifics: "Item specifics",
 };
 

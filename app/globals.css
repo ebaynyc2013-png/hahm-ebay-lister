@@ -42,14 +42,24 @@
   box-sizing: border-box;
 }
 
+/* Fields and buttons take the page's font, not the browser's own. */
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
+}
+
 html,
 body {
   margin: 0;
   padding: 0;
 }
 
+/* Georgia on the whole site, not only on the draft screen (the seller,
+   9 Nov 2026: "чтобы шрифт был Georgia"; 12 Dec 2026). */
 body {
-  font-family: var(--font-sans);
+  font-family: var(--font-display);
   color: var(--color-ink);
   background:
     radial-gradient(120% 80% at 100% 0%, var(--color-bg-warm), transparent 60%),

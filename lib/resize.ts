@@ -13,7 +13,6 @@ const THUMB_DIM = 360;
 const THUMB_QUALITY = 0.5;
 
 export interface ResizedImage {
-  original: Blob;
   uploadData: string;
   mediaType: "image/jpeg";
   data: string; // base64 (no prefix) ~1024px — for listing analysis
@@ -23,7 +22,9 @@ export interface ResizedImage {
 export async function resizeImage(file: File): Promise<ResizedImage> {
   const bitmap = await loadBitmap(file);
   const full = drawToJpeg(bitmap, FULL_DIM, FULL_QUALITY);
-  // Retain the original locally; upload a high-detail derivative bounded for Vercel.
+  // The file on the computer is not kept (12 Dec 2026): only these copies, so
+  // the photos' folder can be moved before posting. Upload a high-detail
+  // derivative bounded for Vercel.
   let upload = drawToJpeg(bitmap, 2400, 0.9);
   if (upload.length > 2_700_000) upload = drawToJpeg(bitmap, 2000, 0.8);
   if (upload.length > 2_700_000) upload = drawToJpeg(bitmap, 1600, 0.75);
@@ -32,7 +33,6 @@ export async function resizeImage(file: File): Promise<ResizedImage> {
   const thumb = drawToJpeg(bitmap, THUMB_DIM, THUMB_QUALITY);
   if ("close" in bitmap) bitmap.close();
   return {
-    original: file,
     uploadData: upload.split(",")[1],
     mediaType: "image/jpeg",
     data: full.split(",")[1],

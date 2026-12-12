@@ -20,6 +20,7 @@ import { isListPage } from "@/lib/product-lookup";
 import { effectiveMinOffer, typedMinOffer } from "@/lib/offers";
 import { conditionMenuLabel, gradeChange, gradeForEbayCondition, pickEbayCondition } from "@/lib/condition-sync";
 import { requestText } from "@/lib/text-dialog";
+import { logMistake } from "@/lib/mistake-log";
 import type { AspectMeta } from "@/lib/ebay/taxonomy";
 import type { ItemGroup, ListingResult, Photo } from "@/lib/types";
 import { CopyButton } from "./CopyButton";
@@ -125,6 +126,18 @@ function DraftBody({ group: g, photoById, accountKey, onGroupEdit, onEdit, onRen
     if (pick && pick !== l.ebay_condition) d.edit({ ebay_condition: pick });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [conditionValues, l.ebay_condition, l.condition, g.postStatus]);
+  // "The lister made a mistake" (12 Dec 2026): written down on a list, free.
+  const [mistakeMsg, setMistakeMsg] = useState<{ text: string; error?: boolean } | null>(null);
+  const noteMistake = async () => {
+    const text = await requestText("What did the lister get wrong? It goes on the list for fixing the rules (free).");
+    if (!text?.trim()) return;
+    try {
+      await logMistake({ text, title: l.title, sku: g.sku, category: l.category_path });
+      setMistakeMsg({ text: "✓ Noted on the list “Lister mistakes to fix”, at the bottom of the page." });
+    } catch {
+      setMistakeMsg({ text: "⚠️ Could not save the note on this device.", error: true });
+    }
+  };
   // "Update with notes": the listing corrected from what she typed, text
   // only — a few cents, not a Re-analyze (12 Nov 2026).
   const [updating, setUpdating] = useState(false);
@@ -653,6 +666,15 @@ function DraftBody({ group: g, photoById, accountKey, onGroupEdit, onEdit, onRen
           <button type="button" className="btn btn-reanalyze" onClick={() => onRetry(g.id)}>
             ↻ Re-analyze selected photos (replaces this draft)
           </button>
+          {/* Free: noted on a list to fix the rules later (12 Dec 2026). */}
+          <button type="button" className="btn btn-ghost btn-mistake" onClick={() => void noteMistake()}>
+            ✎ The lister made a mistake
+          </button>
+          {mistakeMsg && (
+            <p className={`hint${mistakeMsg.error ? " warn" : ""}`} role="status">
+              {mistakeMsg.text}
+            </p>
+          )}
         </div>
 
         {!!(l.hashtags?.length || l.etsy_tags?.length) && (

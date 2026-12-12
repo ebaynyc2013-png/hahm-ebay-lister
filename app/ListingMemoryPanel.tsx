@@ -14,6 +14,7 @@ import {
 const FIELD: Record<StoredRule["field"], string> = {
   title: "Title",
   description: "Description",
+  condition: "Condition notes",
   item_specifics: "Item specifics",
 };
 
@@ -74,7 +75,7 @@ export function ListingMemoryPanel() {
         <summary>🧠 What I learned from your corrections — {rules.length + categories.length}</summary>
         <p className="history-hint">
           When you post a card or save it to History, what you changed in the
-          title, the description, the item specifics and the category is
+          title, the description, the condition notes, the item specifics and the category is
           learned here — for the same kind of item only. The newest {MAX_RULES}{" "}
           rules go along with every new listing. Forget any that are wrong.
         </p>

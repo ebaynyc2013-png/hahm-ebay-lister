@@ -96,7 +96,8 @@ export function ukToUs(letter: string, half = false): number | null {
 }
 
 export interface RingSize {
-  system: "EU" | "UK";
+  /** FR is read like EU, by the circumference (the seller, 12 Dec 2026). */
+  system: "EU" | "FR" | "UK";
   /** As marked: "54", "N", "N1/2". */
   value: string;
   /** The American size: "7", "7.25". */
@@ -114,6 +115,13 @@ export function parseRingSize(raw: unknown): RingSize | null {
     const half = Boolean(uk[2]);
     const us = ukToUs(uk[1], half);
     return us ? { system: "UK", value: `${uk[1].toUpperCase()}${half ? "1/2" : ""}`, us: usText(us) } : null;
+  }
+  // A French size is converted like a European one, its mark kept: "FR 54"
+  // (the seller, 12 Dec 2026: "FR (как EU)").
+  const fr = s.match(/\b(?:FR|French)\s?(\d{2})(?![\d.])/i);
+  if (fr) {
+    const n = Number(fr[1]);
+    if (n >= 40 && n <= 76) return { system: "FR", value: String(n), us: usText(euToUs(n)) };
   }
   // A whole number from 40 up is a European circumference ("54", "EU 54",
   // "Pandora 54") — no American or British ring size runs that high.
@@ -166,13 +174,13 @@ export function ringSizeInTitle(title: string, l: ListingResult, limit = 80): st
   if (!r) return title;
   const value = r.system === "UK" ? String.raw`${r.value[0]}(?:${HALF}|1\/2)?` : r.value;
   const marked = new RegExp(
-    String.raw`\b(?:Size\s+)?(?:${r.system}|EUR)\s?${value}(?![\w/])(?:\s+US\s+\d{1,2}(?:\.\d+)?\b)?|\bSize\s+${value}(?![\w/])(?:\s+US\s+\d{1,2}(?:\.\d+)?\b)?|\b${value}\s?(?:${r.system}|EUR)\b`,
+    String.raw`\b(?:Size\s+)?(?:${r.system}|EUR|French)\s?${value}(?![\w/])(?:\s+US\s+\d{1,2}(?:\.\d+)?\b)?|\bSize\s+${value}(?![\w/])(?:\s+US\s+\d{1,2}(?:\.\d+)?\b)?|\b${value}\s?(?:${r.system}|EUR)\b`,
     "i",
   );
   // A European ring size goes in the title without "EU": "Size 56 US 7.5"
   // (the seller's approved Pandora title, 12 Dec 2026); the description's
   // Size line still says "EU 56 (US 7.5)". A British letter keeps its "UK".
-  const both = r.system === "EU" ? `Size ${r.value} US ${r.us}` : `Size ${r.system} ${r.value} US ${r.us}`;
+  const both = r.system === "UK" ? `Size ${r.system} ${r.value} US ${r.us}` : `Size ${r.value} US ${r.us}`;
   // Without room for "Size", the marker stays so the number is not bare: "EU 56 US 7.5".
   return sizesInTitle(title, l, marked, both, `Size ${r.us}`, limit, true, `${r.system} ${r.value} US ${r.us}`);
 }

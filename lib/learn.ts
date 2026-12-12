@@ -39,7 +39,7 @@ export const LEARN_SCHEMA = {
 
 export const LEARN_RULES = `You learn an eBay seller's preferences from her own corrections. The program wrote a listing; she changed it before posting. You get the program's version and hers, the kind of item, her notes about the item, and the rules she already has.
 
-Write down, as short rules for SIMILAR items, what her changes show about how she wants listings written: her wording, tone and words she removes or adds; what goes first or last; what she always includes or never includes; how she shapes the title; which item specifics values she prefers when several are true.
+Write down, as short rules for SIMILAR items, what her changes show about how she wants listings written: her wording, tone and words she removes or adds; what goes first or last; what she always includes or never includes; how she shapes the title; how she words the condition notes; which item specifics values she prefers when several are true.
 
 Never make a rule from a correction of a FACT about this one item — a wrong size, colour, measurement, brand, material, stone, flaw, age or price. That fixes this item; it says nothing about the next one. A change that only repeats what her notes say is also a fact about this item.
 
@@ -65,6 +65,7 @@ export const learnRequestSchema = z.object({
   changes: z.object({
     title: changeSchema.optional(),
     description: changeSchema.optional(),
+    condition: z.object({ before: z.string().max(2000), after: z.string().max(2000) }).optional(),
     specifics: z
       .array(z.object({ name: z.string().max(100), before: z.string().max(300), after: z.string().max(300) }))
       .max(30)
@@ -84,6 +85,8 @@ export function learnMessage(r: LearnRequest): string {
     parts.push(
       `DESCRIPTION — the program's:\n${r.changes.description.before}\n\nDESCRIPTION — hers:\n${r.changes.description.after}`,
     );
+  if (r.changes.condition)
+    parts.push(`CONDITION NOTES\nProgram: ${r.changes.condition.before}\nHers:    ${r.changes.condition.after}`);
   if (r.changes.specifics?.length)
     parts.push(
       `ITEM SPECIFICS\n${r.changes.specifics

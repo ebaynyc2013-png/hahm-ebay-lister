@@ -1,5 +1,5 @@
 import type { ItemGroup, Photo } from "./types";
-import { openDb } from "./draft-store";
+import { openDb, storablePhoto } from "./draft-store";
 
 /**
  * History: every card that has a written listing, kept in this browser after
@@ -147,7 +147,7 @@ async function writeHistory(
         } else if (p && !keys.has(FULL + id) && !keys.has(SMALL + id)) {
           // A photo with no full copy (one that came back from History as a
           // small copy) is kept as the small copy it is.
-          store.put(p.data ? p : smallPhoto(p), (p.data ? FULL : SMALL) + id);
+          store.put(p.data ? storablePhoto(p) : smallPhoto(p), (p.data ? FULL : SMALL) + id);
           keys.add((p.data ? FULL : SMALL) + id);
           changed = true;
         }
