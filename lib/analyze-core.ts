@@ -360,6 +360,7 @@ listing.description = descriptionBody ? `${listing.title}\n\n${descriptionBody}`
   });
   listing.etsy_tags = cleanEtsyTags(listing.etsy_tags, marks, {
     isNew: /^new/i.test(String(listing.ebay_condition || listing.condition || "")),
+    kind: tagKind(listing),
   });
   // A statement hashtag for a statement piece; no big-piece word on the
   // tags of any other.
