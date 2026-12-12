@@ -10,7 +10,7 @@
 
 import type { ListingResult } from "./types";
 import { aestheticTail, fitTitle } from "./title-fit";
-import { isJewelry } from "./jewelry-title";
+import { isJewelry, withoutJewelryDetails } from "./jewelry-title";
 
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -149,6 +149,12 @@ const LETTER_PAIR =
 const SIZE_BLOCK =
   /\b(?:Size\s+\S+(?:\s+(?:US|EU|UK|IT)\s+\S+)?|(?:US|EU|UK|IT)\s+\d\S*(?:\s+(?:US|EU|UK|IT)\s+\S+)?|(?:[2-6]?X{0,3}[SL]|XS|XXS|M|[2-6]XL|XL|XXL|XXXL)(?:\s+(?:XX-Small|X-Small|Small|Medium|Large|X-Large|XX-Large|XXX-Large))?(?=\s|$)|\d+(?:\.\d+)?in|\d+(?:\.\d+)?(?:x\d+(?:\.\d+)?)+|One Size|OS)/g;
 
+/** Where the first size after a given place starts in a title, or -1. */
+export function sizeStart(title: string, after = 0): number {
+  for (const m of title.matchAll(SIZE_BLOCK)) if (m.index !== undefined && m.index >= after) return m.index;
+  return -1;
+}
+
 /**
  * Over 80, in her order (Vendoo formula, 12 Dec 2026): the aesthetic goes
  * first, then the word "Size", then the full size word ("L Large" → "L"),
@@ -157,6 +163,10 @@ const SIZE_BLOCK =
  */
 export function fitByFormula(title: string, l: Partial<ListingResult>, limit = 80): string {
   let t = String(title ?? "").replace(/\s+/g, " ").trim();
+  if (t.length <= limit) return t;
+  // Jewellery (the seller, 12 Dec 2026 15:30): nobody searches "Double
+  // Halo" — the details after the item word go before the aesthetic.
+  if (isJewelry(l as ListingResult)) t = withoutJewelryDetails(t, l as ListingResult, (x) => x.length <= limit);
   if (t.length <= limit) return t;
   for (const tail of aestheticTail(t, l)) {
     t = t.slice(0, t.length - tail.length).trim();

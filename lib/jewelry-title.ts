@@ -10,7 +10,8 @@
 // aesthetic the model chose at the end when it fits. Client-safe.
 
 import type { ListingResult } from "./types";
-import { isFashion } from "./title-formula";
+import { isFashion, sizeStart } from "./title-formula";
+import { aestheticTail } from "./title-fit";
 
 const JEWELRY =
   /\b(?:rings?|necklaces?|pendants?|bracelets?|bangles?|earrings?|brooch(?:es)?|charms?|anklets?|chokers?|lockets?|jewel(?:le)?ry)\b/i;
@@ -82,6 +83,41 @@ export function jewelryTitleRules(title: string, l: ListingResult): string {
 const NOT_AN_AESTHETIC = /^(?:professional|casual|classic|formal|party|barbie|gypsy)$/i;
 
 /**
+ * Jewellery details — the words after the item word and before the size or
+ * the aesthetic ("Ring Double Halo Size 56") — go one by one from the end
+ * until done(title) is true (the seller, 12 Dec 2026 15:30: in jewellery the
+ * aesthetic matters more than details; nobody searches "Double Halo").
+ * Clothing, shoes, bags, accessories: details matter more — not touched here.
+ * Nothing found or nothing helps: the title comes back as it was.
+ */
+export function withoutJewelryDetails(title: string, l: ListingResult, done: (t: string) => boolean): string {
+  if (!isJewelry(l)) return title;
+  const item = (String(l.item_type ?? "").trim().split(/\s+/).pop() ?? "").toLowerCase();
+  if (item.length < 3) return title;
+  const words = title.split(" ");
+  let itemAt = -1;
+  words.forEach((w, i) => {
+    if (w.toLowerCase().replace(/[^a-z]/g, "") === item) itemAt = i;
+  });
+  if (itemAt < 0) return title;
+  // The end of the details: the size, else the aesthetic tail, else the end.
+  const tails = aestheticTail(title, l).join("");
+  const headLen = words.slice(0, itemAt + 1).join(" ").length;
+  const sizeAt = sizeStart(title, headLen);
+  const endChar = sizeAt > headLen ? sizeAt : title.length - tails.length;
+  if (endChar <= headLen) return title;
+  const head = words.slice(0, itemAt + 1).join(" ");
+  const details = title.slice(head.length, endChar).trim().split(" ").filter(Boolean);
+  const rest = title.slice(endChar).trim();
+  while (details.length) {
+    details.pop();
+    const t = [head, ...details, rest].filter(Boolean).join(" ");
+    if (done(t)) return t;
+  }
+  return title;
+}
+
+/**
  * As close to 80 as it goes (the seller, 12 Dec 2026: "ты должна стремиться к
  * 80"): her formula ends every clothing and fashion-accessory title with an
  * aesthetic — jewellery, clothing, shoes, bags — and nothing else. A title
@@ -101,5 +137,10 @@ export function fillWithAesthetic(title: string, l: ListingResult, limit = 80): 
   if (pool.some((n) => n && new RegExp(`(?:^|\\s)${n.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?:\\s|$)`).test(low)))
     return title;
   const fit = names.find((n) => title.length + 1 + n.length <= limit);
-  return fit ? `${title} ${fit}` : title;
+  if (fit) return `${title} ${fit}`;
+  // Jewellery: the details make room for an aesthetic; if none fits even
+  // then, the title stays as it was (the seller, 12 Dec 2026 15:30).
+  const shorter = withoutJewelryDetails(title, l, (t) => names.some((n) => t.length + 1 + n.length <= limit));
+  const room = names.find((n) => shorter.length + 1 + n.length <= limit);
+  return shorter !== title && room ? `${shorter} ${room}` : title;
 }
