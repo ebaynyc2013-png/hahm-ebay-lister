@@ -15,7 +15,8 @@ import { makerSigns } from "@/lib/brand-signs";
 import { DESCRIPTION_LIMIT } from "@/lib/description-format";
 import { withCost } from "@/lib/sku";
 import { confirmVintage } from "@/lib/vintage";
-import { conditionMenuLabel, gradeChange, gradeForEbayCondition } from "@/lib/condition-sync";
+import { effectiveMinOffer, typedMinOffer } from "@/lib/offers";
+import { conditionMenuLabel, gradeChange, gradeForEbayCondition, pickEbayCondition } from "@/lib/condition-sync";
 import { requestText } from "@/lib/text-dialog";
 import type { AspectMeta } from "@/lib/ebay/taxonomy";
 import type { ItemGroup, ListingResult, Photo } from "@/lib/types";
@@ -110,6 +111,18 @@ function DraftBody({ group: g, photoById, accountKey, onGroupEdit, onEdit, onRen
   };
   const d = useDraftEbay(g, photoById, onGroupEdit, accountKey);
   const l = d.l;
+  // A draft prepared before 12 Dec 2026 may have no eBay condition: the one
+  // matching its grade is chosen once, as Prepare now does (the seller, 12
+  // Dec 2026). A posted draft is left as it is.
+  const conditionValues = (g.preparation?.conditions ?? []).map((c) => c.value).join(",");
+  useEffect(() => {
+    if (!conditionValues || g.postStatus === "posted" || g.postStatus === "posting") return;
+    const accepted = conditionValues.split(",");
+    if (l.ebay_condition && accepted.includes(l.ebay_condition)) return;
+    const pick = pickEbayCondition(l.ebay_condition, l.condition, accepted);
+    if (pick && pick !== l.ebay_condition) d.edit({ ebay_condition: pick });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [conditionValues, l.ebay_condition, l.condition, g.postStatus]);
   // "Update with notes": the listing corrected from what she typed, text
   // only — a few cents, not a Re-analyze (12 Nov 2026).
   const [updating, setUpdating] = useState(false);
@@ -486,8 +499,8 @@ function DraftBody({ group: g, photoById, accountKey, onGroupEdit, onEdit, onRen
                     step="0.01"
                     aria-label="Minimum offer amount"
                     placeholder="none"
-                    value={g.minOffer ?? ""}
-                    onChange={(e) => onGroupEdit(g.id, { minOffer: e.target.value === "" ? "" : Number(e.target.value) })}
+                    value={effectiveMinOffer(g, l.suggested_price)}
+                    onChange={(e) => onGroupEdit(g.id, typedMinOffer(e.target.value, l.suggested_price))}
                   />
                 </label>
               )}

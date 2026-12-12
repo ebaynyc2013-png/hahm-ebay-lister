@@ -12,6 +12,7 @@ import { SIZE_REQUIRED_CATEGORIES } from "@/lib/categories";
 import { DESCRIPTION_LIMIT } from "@/lib/description-format";
 import { withCost } from "@/lib/sku";
 import { confirmVintage, unconfirmVintage, vintageLead } from "@/lib/vintage";
+import { effectiveMinOffer, typedMinOffer } from "@/lib/offers";
 import { gradeChange } from "@/lib/condition-sync";
 import type { EbayAccountInfo, ItemGroup, ListingResult, Photo } from "@/lib/types";
 
@@ -302,12 +303,10 @@ export function ListingCard({
                       step="0.01"
                       aria-label="Minimum offer amount"
                       placeholder="none"
-                      value={group.minOffer ?? ""}
+                      value={effectiveMinOffer(group, group.listing?.suggested_price)}
                       disabled={group.postStatus === "posting" || group.postStatus === "posted"}
                       onChange={(e) =>
-                        onGroupEdit(group.id, {
-                          minOffer: e.target.value === "" ? "" : Number(e.target.value),
-                        })
+                        onGroupEdit(group.id, typedMinOffer(e.target.value, group.listing?.suggested_price))
                       }
                     />
                     <span className="offer-note">

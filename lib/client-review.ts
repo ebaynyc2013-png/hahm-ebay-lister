@@ -3,6 +3,7 @@ import { shippingSchema, skuSchema } from "./validation";
 import { validateAspects } from "./ebay/draft";
 import { brandNeedsConfirmation } from "./maker-marks";
 import { offerChoice, offerProblem } from "./offers";
+import { conditionMenuLabel, ebayConditionForGrade } from "./condition-sync";
 import { fineJewelryProblem } from "./fine-jewelry";
 /**
  * One thing that stops a draft from being posted, and the field to fix it in
@@ -52,8 +53,17 @@ export function draftIssueItems(g: ItemGroup): DraftIssue[] {
     // Fine Jewelry with a man-made main stone: eBay refuses it (10 Dec 2026).
     const wrongShelf = fineJewelryProblem(g.preparation.categoryName ?? l.category_path ?? "", l);
     if (wrongShelf) issues.push({ text: wrongShelf, field: "category" });
-    if (!g.preparation.conditions.some((c) => c.value === l.ebay_condition))
-      issues.push({ text: "Choose an eBay condition.", field: "condition" });
+    if (!g.preparation.conditions.some((c) => c.value === l.ebay_condition)) {
+      const accepted = g.preparation.conditions.map((c) => c.value);
+      // A used item where eBay takes only new ones: say so plainly (12 Dec 2026).
+      const nothingFits = !ebayConditionForGrade(l.condition || "EXCELLENT", accepted);
+      issues.push({
+        text: nothingFits
+          ? `In this category eBay takes only: ${accepted.map((v) => conditionMenuLabel(v, accepted)).join(", ")}. Choose one if it is true, or choose another category.`
+          : "Choose an eBay condition.",
+        field: "condition",
+      });
+    }
     const names = g.preparation.aspects.map((a) => a.name);
     for (const text of validateAspects(
       Object.fromEntries(
@@ -78,7 +88,7 @@ export function draftIssueItems(g: ItemGroup): DraftIssue[] {
     });
   if (!g.photoIds.length || g.photoIds.length > 24)
     issues.push({ text: "Select 1–24 photos for this item.", field: "photos" });
-  const offer = offerProblem(offerChoice(g), l.suggested_price);
+  const offer = offerProblem(offerChoice(g, l.suggested_price), l.suggested_price);
   if (offer) issues.push({ text: offer, field: "offer" });
   return issues;
 }

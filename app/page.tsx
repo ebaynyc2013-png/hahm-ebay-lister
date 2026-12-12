@@ -23,7 +23,7 @@ import { draftIssues } from "@/lib/client-review";
 import { accessHeaders, apiPost } from "@/lib/api-client";
 import { pacificToIso } from "@/lib/pacific-time";
 import { getAnalysisModel, getSortModel } from "@/lib/model-preferences";
-import { resizeImage } from "@/lib/resize";
+import { ANALYSIS_PHOTO_BUDGET, fitPhotosForAnalysis, resizeImage } from "@/lib/resize";
 import { lookupEvidence, lookupFacts, needsLookup, type ProductLookup } from "@/lib/product-lookup";
 import { reviseListing } from "./reviseClient";
 import { buildSku, nextIndexFromSkus, skuPrefix } from "@/lib/sku";
@@ -872,12 +872,22 @@ export default function Home() {
       const chosen = (group.analysisPhotoIds ?? group.photoIds)
         .map((id) => photoMap.get(id))
         .filter((p): p is Photo => Boolean(p) && p!.analysisSelected !== false);
-      const imgs = chosen.map((p) => ({ mediaType: p.mediaType, data: p.data }));
       // The seller's confirmed marks go along, newest first; if the
       // browser cannot read them the analysis simply runs without.
       const references = await loadBrandMarks()
         .then(referencesForAnalysis)
         .catch(() => []);
+      // Made to fit one request: many photos are drawn a little smaller
+      // so the AI still sees all of them (12 Dec 2026). Room is left for
+      // the reference photos of her marks, which travel in the same request.
+      const refChars = references.reduce(
+        (n: number, r: { image?: { data: string } }) => n + (r.image?.data.length ?? 0),
+        0,
+      );
+      const imgs = await fitPhotosForAnalysis(
+        chosen.map((p) => ({ mediaType: p.mediaType, data: p.data })),
+        Math.max(2_000_000, Math.min(ANALYSIS_PHOTO_BUDGET, 3_900_000 - refChars)),
+      );
       // Her corrections to tags on earlier cards, newest first.
       const lessons = await loadTagLessons()
         .then(lessonsForAnalysis)
@@ -1466,7 +1476,7 @@ export default function Home() {
             ...(group.scheduleStart === true && group.scheduleAt
               ? { scheduleAt: pacificToIso(group.scheduleAt) }
               : {}),
-            offers: offerChoice(group),
+            offers: offerChoice(group, group.listing?.suggested_price),
           });
           // Wait out rate limits / transient platform errors instead of dying
           // mid-batch with "try again later".

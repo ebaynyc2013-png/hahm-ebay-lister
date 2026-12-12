@@ -204,6 +204,8 @@ export function confirmVintage(l: ListingResult, meta: Meta[]): Partial<ListingR
   return {
     title,
     description: replaceFirstLine(l.description, l.title, title),
+    // "Excellent vintage condition:" — her rule for a vintage piece (12 Nov 2026).
+    ...(l.condition_notes ? { condition_notes: notesLeadAge(l.condition_notes, "vintage") } : {}),
     item_specifics: next,
     vintage: { ...v, confirmed: true, before: { title: l.title, description: l.description, specifics: before } },
   };
@@ -244,9 +246,18 @@ export function unconfirmVintage(l: ListingResult): Partial<ListingResult> {
   return {
     title,
     description: replaceFirstLine(l.description, l.title, title),
+    ...(l.condition_notes ? { condition_notes: notesLeadAge(l.condition_notes, "pre-owned") } : {}),
     item_specifics: specifics,
     vintage: plain,
   };
+}
+
+/** The notes' opening grade phrase made vintage or pre-owned; the points stay. */
+export function notesLeadAge(notes: string, word: "vintage" | "pre-owned"): string {
+  const at = notes.search(/[:•]/);
+  const lead = at < 0 ? notes : notes.slice(0, at);
+  const rest = at < 0 ? "" : notes.slice(at);
+  return lead.replace(/\b(?:pre-owned|vintage)(?= condition\b)/i, word) + rest;
 }
 
 function replaceFirstLine(description: string, oldTitle: string, newTitle: string): string {

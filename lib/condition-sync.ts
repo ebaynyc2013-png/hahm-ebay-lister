@@ -46,6 +46,19 @@ export function ebayConditionForGrade(grade: string | undefined, accepted: strin
   return (table[String(grade || "")] ?? []).find((v) => accepted.includes(v)) ?? "";
 }
 
+/**
+ * The condition the listing goes out with: hers when this category takes
+ * it, otherwise the one that matches the grade from the photos, in EVERY
+ * category — never left empty when eBay has a fitting one (the seller, 12 Dec
+ * 2026: mirrors, compacts and scissors came out with no condition). No grade
+ * yet counts as Excellent, her starting point. "" only when the category
+ * takes nothing that fits (a used item where eBay allows only New).
+ */
+export function pickEbayCondition(current: string | undefined, grade: string | undefined, accepted: string[]): string {
+  if (current && accepted.includes(current)) return current;
+  return ebayConditionForGrade(grade || "EXCELLENT", accepted);
+}
+
 /** The grade for an eBay condition chosen in the menu. */
 export function gradeForEbayCondition(value: string, accepted: string[]): Grade {
   switch (value) {

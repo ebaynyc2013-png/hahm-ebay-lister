@@ -100,3 +100,45 @@ async function loadBitmap(file: Blob): Promise<ImageBitmap | HTMLImageElement> {
     img.src = url;
   });
 }
+
+/**
+ * The photos the AI reads, made to fit one request (the seller, 12 Dec 2026:
+ * a powder compact with 16 photos failed with "Invalid request body." — its
+ * photos came to 3.9 MB, over the server's 3.8 MB limit for photos). When
+ * they are over `budget` characters of base64, every photo is drawn again a
+ * little smaller, until they fit: the AI still sees every photo. Under the
+ * budget nothing changes.
+ */
+export const ANALYSIS_PHOTO_BUDGET = 3_200_000;
+
+export function photoScaleFor(total: number, budget: number): number {
+  if (total <= budget) return 1;
+  // Size grows with the area, so the side shrinks by the square root;
+  // a little extra so one pass is usually enough.
+  return Math.max(0.3, Math.sqrt(budget / total) * 0.92);
+}
+
+export async function fitPhotosForAnalysis<T extends { mediaType: string; data: string }>(
+  imgs: T[],
+  budget = ANALYSIS_PHOTO_BUDGET,
+): Promise<T[]> {
+  let out = imgs;
+  for (let pass = 0; pass < 3; pass++) {
+    const total = out.reduce((n, x) => n + x.data.length, 0);
+    const scale = photoScaleFor(total, budget);
+    if (scale === 1) return out;
+    out = await Promise.all(
+      out.map(async (x) => {
+        const bytes = Uint8Array.from(atob(x.data), (c) => c.charCodeAt(0));
+        const bitmap = await loadBitmap(new Blob([bytes], { type: x.mediaType }));
+        const w = "width" in bitmap ? bitmap.width : 0;
+        const h = "height" in bitmap ? bitmap.height : 0;
+        const side = Math.max(200, Math.round(Math.max(w, h) * scale));
+        const jpeg = drawToJpeg(bitmap, side, 0.8);
+        if ("close" in bitmap) bitmap.close();
+        return { ...x, mediaType: "image/jpeg", data: jpeg.split(",")[1] };
+      }),
+    );
+  }
+  return out;
+}

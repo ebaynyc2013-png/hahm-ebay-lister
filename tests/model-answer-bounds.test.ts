@@ -24,7 +24,8 @@ const finish = (over: Record<string, unknown>) => finishListing(JSON.stringify({
 
 describe("one entry too many never fails a listing (21 Nov 2026)", () => {
   it("a title over 80 characters is shortened by whole words, not refused", () => {
-    const long = "Vintage Sterling Silver 925 Cross Pendant Necklace Women 18 Inch Chain Gift Religious Boho";
+    // No "Vintage" here: without her note the program takes it out (12 Dec 2026).
+    const long = "Dainty Sterling Silver 925 Cross Pendant Necklace Women 18 Inch Chain Gift Religious Boho";
     expect(long.length).toBeGreaterThan(80);
     const l = finish({ title: long, description: `${long}\n\nBrand: Unbranded` });
     expect(l.title.length).toBeLessThanOrEqual(80);

@@ -39,6 +39,7 @@ import { shoeSizeInDescription } from "@/lib/title-shoe-size";
 import { fitTitle } from "@/lib/title-fit";
 import { vintageFromAnalysis, vintageTitle } from "@/lib/vintage";
 import { excellentWithoutFlaw, tidyConditionNotes } from "@/lib/condition-sync";
+import { ageWordsOut } from "@/lib/age-words";
 import { fixDetailPlaces } from "@/lib/detail-places";
 import { applyPriceMarkup, priceMarkupPercent } from "@/lib/pricing";
 import type { AnalyzeRequestBody, ListingResult } from "@/lib/types";
@@ -145,6 +146,13 @@ export function readAnalyzeBody(raw: unknown): AnalyzeRequestBody {
   const rules = sellerRulesSchema.safeParse(body.sellerRules ?? []);
   body.sellerRules = rules.success ? rules.data : [];
   return body;
+}
+
+/** The first reason a request was refused, in words the seller reads. */
+export function requestProblem(e: unknown): string {
+  const issues = (e as { issues?: { message?: string }[] } | null)?.issues;
+  const first = Array.isArray(issues) ? issues.find((i) => i?.message)?.message : "";
+  return first && !/^(?:Required|Invalid input|Expected )/.test(first) ? first : "Invalid request body.";
 }
 
 /** What the AI is asked: the rules for this kind of item, the photos, her notes. */
@@ -268,6 +276,9 @@ export function finishListing(text: string, ctx: FinishContext): ListingResult {
   // Deterministic title cleanup happens HERE, before the seller reviews —
   // the title on the card is exactly the title that publishes.
   listing.title = optimizeTitle(listing);
+  // Vintage and Antique only where she said so; no steel stamp as a
+  // brand (the seller, 12 Dec 2026) — before the description copies the title.
+  ageWordsOut(listing, ctx.sellerNotes);
   // The prompt already puts "Vintage 90s" first; this is the guarantee,
   // without rewriting an era she wrote her own way.
   if (listing.vintage?.source === "note" && !/^vintage\b/i.test(listing.title))
@@ -364,8 +375,10 @@ export async function startAnalysis(
   let body: AnalyzeRequestBody;
   try {
     body = readAnalyzeBody(raw);
-  } catch {
-    return { error: "Invalid request body.", status: 400 };
+  } catch (e) {
+    // Say what was wrong — "Photo data is too large…" — not only that the
+    // request was refused (12 Dec 2026).
+    return { error: requestProblem(e), status: 400 };
   }
   // Validate client-supplied models against the server allowlist; fall back to
   // the trusted default on anything unknown (prevents billing an arbitrary or

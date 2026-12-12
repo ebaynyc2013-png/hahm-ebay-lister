@@ -1,4 +1,4 @@
-import { conditionMenuLabel } from "@/lib/condition-sync";
+import { conditionMenuLabel, pickEbayCondition } from "@/lib/condition-sync";
 import {
   applyDefaultAntique,
   applyDefaultHandmade,
@@ -264,9 +264,10 @@ const categoryPath =
           listing.item_specifics = Object.fromEntries(
             Object.entries(aspects).map(([k, v]) => [k, v.join(" | ")]),
           );
-          // Preserve supported seller choices/defaults; never substitute another grade.
-          if (!conditions.some((c) => c.value === listing.ebay_condition))
-            listing.ebay_condition = "";
+          // Her choice when this category takes it; otherwise the one that
+          // matches the grade — every category, never empty when one fits
+          // (the seller, 12 Dec 2026).
+          listing.ebay_condition = pickEbayCondition(listing.ebay_condition, listing.condition, accepted);
           const expiresAt = Date.now() + 23 * 3600_000;
           return NextResponse.json({
             ok: true,

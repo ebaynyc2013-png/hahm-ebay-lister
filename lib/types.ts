@@ -257,6 +257,8 @@ export interface ItemGroup {
   allowOffers?: boolean;
   /** "Minimum offer amount": eBay declines lower offers. Empty = none. */
   minOffer?: number | "";
+  /** The price that minimum was typed for; a new price brings back 30% below it (12 Dec 2026). */
+  minOfferPrice?: number;
 }
 
 /** The eBay account posts go to now; `key` changes on every switch. */
