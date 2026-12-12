@@ -7,6 +7,10 @@ import { phraseBlocks, phrasesSchema } from "@/lib/style-phrase-blocks";
 import { formatDescription } from "@/lib/description-format";
 import { cleanEtsyTags, cleanHashtags, tagEvidence } from "@/lib/marketplace-tags";
 import { reasonedAesthetics } from "@/lib/aesthetics";
+import { isJewelry } from "@/lib/jewelry-title";
+import { isFootwear } from "@/lib/title-shoe-size";
+import { CLOTHING } from "@/lib/foreign-size";
+import type { TagKind } from "@/lib/marketplace-tags";
 import { acceptedPhotoFact } from "@/lib/photo-facts";
 import { notesSupport } from "@/lib/note-facts";
 import { notesIdentityFix, sellerNotesBlocks } from "@/lib/seller-notes";
@@ -222,6 +226,13 @@ export interface FinishContext {
 }
 
 /** The AI's answer (its JSON text) made into the listing the card shows. */
+/** Which hashtag layout: clothing and shoes, jewellery, or anything else. */
+export function tagKind(l: ListingResult): TagKind {
+  if (isJewelry(l)) return "jewelry";
+  const what = [l.item_type, l.category_hint, l.category].filter(Boolean).join(" ");
+  return isFootwear(l) || CLOTHING.test(what) ? "clothing" : "other";
+}
+
 export function finishListing(text: string, ctx: FinishContext): ListingResult {
   // Fitted before it is checked: one search phrase or one title word too
   // many must never fail a listing she has already paid for (21 Nov 2026).
@@ -340,6 +351,7 @@ listing.description = descriptionBody ? `${listing.title}\n\n${descriptionBody}`
     evidence: marks,
     aesthetics: listing.aesthetics,
     brand: listing.brand,
+    kind: tagKind(listing),
   });
   listing.etsy_tags = cleanEtsyTags(listing.etsy_tags, marks, {
     isNew: /^new/i.test(String(listing.ebay_condition || listing.condition || "")),

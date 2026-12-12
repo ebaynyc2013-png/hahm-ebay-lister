@@ -3,6 +3,7 @@ import { SELLER_NOTES_RULES } from "./seller-notes";
 // web app writes listings exactly the way the original script did.
 
 import { aestheticsPromptBlock } from "./aesthetics";
+import { JEWELRY_DETAIL_PLACE, OTHER_DETAIL_PLACE } from "./marketplace-tags";
 
 export const ITEM_PROFILES = [
   "auto",
@@ -87,11 +88,10 @@ For cards/coins/stamps/ephemera, capture year, set/series, card number/denominat
 Use category_hint to target the exact collectible niche rather than a broad bucket.`,
 };
 
-// The 3rd hashtag (the seller, 12 Dec 2026): a season only where a season
-// belongs. WHICH season a garment gets is still being settled with her —
-// this one sentence is the place to change.
+// The 3rd hashtag of clothing and shoes (the seller, 12 Dec 2026): the
+// season by the item itself, never by the date, and only for a seasonal piece.
 export const SEASON_RULE =
-  "the season — ONLY for clothing and shoes, as one word: #winter, #spring, #summer or #fall, the season the piece is worn in. Jewellery, bags, wallets, cases and other accessories, home goods and collectibles get NO season: their 3rd hashtag is the next aesthetic that truly fits, or a detail in the order below.";
+  "the season, by the item itself — never by today's date — as one word: #winter, #spring, #summer or #fall (a wool coat is #winter, sandals #summer). Only a truly seasonal piece gets one; a piece worn all year (a T-shirt, jeans) gets an aesthetic in this place instead";
 
 export const ANALYSIS_PROMPT = `You are an expert eBay listing writer for an experienced professional reseller.
 
@@ -496,14 +496,15 @@ TAGS FOR THE SELLER'S OTHER SHOPS
 The seller also lists the item on Depop, Poshmark, Mercari and Etsy. These two fields are shown to her separately for copying and are NEVER part of the description. Her rules of 12 Dec 2026:
 
 "hashtags": 5 hashtags on one line shared by Depop, Poshmark and Mercari. Mercari and Poshmark take only the first 3 and Depop all 5, so the first 3 matter most.
-- Each is # and ONE word: English, lowercase letters and digits, no spaces. All 5 different.
-- They hold ONLY aesthetics, the season and the details named below. Never a brand. Never what the item is, its size or a measurement.
-- 1st and 2nd: aesthetics from "aesthetics", the best two.
-- 3rd: ${SEASON_RULE}
-- 4th and 5th: more aesthetics from "aesthetics" that truly fit. Only when no aesthetic is left, a detail, in this order: first the pattern, when it has one (leopard, plaid, cherry, floral, stripe and the like); then a valuable material; then the exact shade when the photos show it clearly (hotpink, babyblue, olivegreen), otherwise the plain colour.
-- When fewer than 2 aesthetics truly fit, the empty places take details in that same order.
-- Valuable materials are a closed list: wool, cashmere, silk, leather, velvet, sterlingsilver, gold. Nothing else counts as one (not leatherette, faux or vegan leather, PU, polyester or acrylic). Only the OUTER material counts, never the lining. #leather only when a label, a stamp or her Notes say genuine leather. #gold only with a karat stamp (10K, 14K, 18K, 375, 585, 750) and #sterlingsilver only with a 925 or sterling mark; otherwise #goldtone or #silvertone as the colour.
-- An aesthetic is written exactly in the form the catalogue names it, words joined: a name or its "also" name, nothing added (no "aesthetic", "style", "vibes" or "core" added). Barbiecore and Cottagecore keep their "core"; Bohemian is #boho or #bohemian, never #bohocore. Never #barbie alone, never #gypsy, never a word that offends.
+- Each is # and ONE word: English, lowercase letters and digits, no spaces. All 5 different. Never a brand, never what the item is, never a size or a measurement.
+- An aesthetic hashtag is one of the aesthetics you returned in "aesthetics" (each with its visible reason), written exactly in the form the catalogue names it, words joined: a name or its "also" name, nothing added (no "aesthetic", "style", "vibes" or "core" added). Barbiecore and Cottagecore keep their "core"; Bohemian is #boho or #bohemian, never #bohocore. Never #barbie or any word with "barbie" but #barbiecore, never #gypsy, never a word that offends.
+- When the aesthetics with a visible reason run out, the next place takes a word from "Its set" of an aesthetic you already used (listed with each aesthetic below). Never a filler word.
+
+The order depends on the item:
+- CLOTHING AND SHOES: aesthetic, aesthetic, ${SEASON_RULE}, aesthetic, aesthetic. No details at all — every other place is an aesthetic.
+- JEWELLERY: aesthetics, with ONE detail in place ${JEWELRY_DETAIL_PLACE}. The detail, in this order: first a real stone buyers search for (pearl, turquoise, opal and the like), when the piece has one; otherwise the motif as one word (heart, snake, star — never glued to "ring" or "bracelet"); otherwise a form people type as one word (choker, hoops, locket, anklet, cuff, signet). NEVER cz, zirconia or cubiczirconia; NEVER a metal word (sterlingsilver, 925, silver, gold, goldtone); never a size; never a glued phrase nobody types as one word ("pavering", "charmbracelet"). No detail: that place is an aesthetic too.
+- EVERYTHING ELSE (bags, wallets, cases, accessories, home goods, collectibles): aesthetics, with ONE detail in place ${OTHER_DETAIL_PLACE}. The detail, in this order: first the pattern, when it has one (leopard, plaid, cherry, floral, stripe and the like); then a valuable material; then the exact shade when the photos show it clearly (hotpink, babyblue, olivegreen), otherwise the plain colour. No season.
+- Valuable materials (everything else only) are a closed list: wool, cashmere, silk, leather, velvet, sterlingsilver, gold. Nothing else counts as one (not leatherette, faux or vegan leather, PU, polyester or acrylic). Only the OUTER material counts, never the lining. #leather only when a label, a stamp or her Notes say genuine leather. #gold only with a karat stamp (10K, 14K, 18K, 375, 585, 750) and #sterlingsilver only with a 925 or sterling mark; otherwise #goldtone or #silvertone as the colour.
 
 "etsy_tags": exactly 13 Etsy tags, in English.
 - Each at most 20 characters counting spaces. Only letters, digits and spaces; an apostrophe or a hyphen only inside a word, never at its start. No #, no commas, no other signs.

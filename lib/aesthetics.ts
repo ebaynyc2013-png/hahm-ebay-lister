@@ -163,10 +163,12 @@ export function stripBannedTitleWords(title: string): string {
 
 /** The catalogue as prompt lines: one aesthetic per line, name then cues. */
 export function aestheticsPromptBlock(): string {
-  return AESTHETICS.map(
-    (a) =>
-      `- ${a.name}${a.aliases?.length ? ` (also: ${a.aliases.join(", ")})` : ""}: ${a.cues}`,
-  ).join("\n");
+  return AESTHETICS.map((a) => {
+    const set = setWordsOf(a.name);
+    return `- ${a.name}${a.aliases?.length ? ` (also: ${a.aliases.join(", ")})` : ""}: ${a.cues}${
+      set.length ? `. Its set: ${set.map((w) => `#${w}`).join(" ")}` : ""
+    }`;
+  }).join("\n");
 }
 
 /** "Mob Wife" → "mobwife": the form a hashtag takes. */
@@ -218,4 +220,92 @@ export function reasonedAesthetics(raw: unknown): string[] {
     out.push(name);
   }
   return out;
+}
+
+/**
+ * The hashtags Vendoo's cores-and-aesthetics guide gives with each aesthetic,
+ * as the guide lists them (blog.vendoo.co, read 12 Dec 2026). The seller's
+ * rule of 12 Dec 2026: when an item has no detail left for its 5th hashtag,
+ * the 5th is a word from the set of an aesthetic already used ("dollcore"
+ * for Barbiecore, "dollette" for Coquette) — never a filler word. Brands,
+ * people, trademarks and plain filler words are taken out below.
+ */
+const VENDOO_HASHTAGS: Record<string, string> = {
+  Academia: "academia lightacademia darkacademia preppy vintagepreppy professor wool",
+  "Dark Academia": "academia darkacademia lightacademia shakespeare preppy vintagepreppy professor wool",
+  Athleisure: "athleisure athletic loungewear yoga performance workout",
+  Balletcore: "balletcore ballet dancer lace satin coquette",
+  Barbiecore: "barbiecore barbiedoll dollcore livingdoll barbiestyle barbiegirl ellewoods hotpink bubblegum malibubarbie coconutgirl",
+  Bikercore: "bikercore biker bikergirl leather moto motorcycle edgy punk",
+  Blokecore: "sportswear blokecore ladcore blokette retro football soccer 1980s 1990s athletic",
+  Bohemian: "bohemian bohemianstyle hippie bohofashion bohostyle maximalist",
+  "Boho Chic": "boho bohochic minimalist cleangirlaesthetic crunchy hippie lagenlook earthy neutral",
+  Cabincore: "cabincore cabin campcore lumberjack utility cozy rustic nature outdoors fishermancore",
+  Classiccore: "classiccore classic basic preppy retro normcore",
+  Cowgirl: "cowgirl western cowboy country bohowestern rodeo",
+  "Coconut Girl": "coconutgirl coconutgirlaesthetic summer tropical hawaiian y2k beachy summergirl vacation",
+  Corpcore: "corpcore corporate girlboss businesswear workwear",
+  Cottagecore: "cottagecore cottage prairiecore farmcore lagenlook",
+  Coquette: "coquette lolita angelcore dollette dollcore livingdoll",
+  Cosplay: "cosplay costume anime cosplaygirl gamer twitchgirl",
+  "Cute Goth": "cutegoth pastelgoth softgoth gothgirl alternativegirl kawaii pastel",
+  Cozycore: "cozycore cozy basic everyday loungewear knit",
+  Fairycore: "fairycore fairy earthy ethereal whimsical mystical cottagecore goblincore renaissance",
+  Castlecore: "fairycore fairy earthy ethereal whimsical mystical cottagecore goblincore renaissance",
+  Festival: "futuristic y2k festival rave hippie coachella edm burningman",
+  Cybercore: "futuristic y3k cybercore avantgarde scifi art cyberpunk robot glitch chrome",
+  Gorpcore: "gorpcore gorp utility normcore hiking outdoors earthy granolagirl crunchy",
+  Goth: "goth gothic gothgirl gothcore edgy punk alternative emo emogirl emoboy scene",
+  Grandmacore: "grandmacore grandma grannycore grandparentcore knit chunkyknit crochet cottagecore flowercore vintage retro",
+  Grandpacore: "grandpacore grandpa grandpastyle grandad grandpafashion dadbod grandparentcore retro vintage knit",
+  Heritage: "heritage heritagestyle utility outdoors quality",
+  "Indie Vanguard": "indievanguard indiesleaze altfashion y2kgrunge grunge indie emo",
+  Kawaii: "kawaii kawaiiaesthetic kpop animegirl chibi",
+  Kidcore: "kidcore 90sbaby 90skids nickelodeon nostalgia nostalgic vintagekids cartoon",
+  Maximalist: "maximalist dopamine dopaminegirl loudfashion bold vibrant",
+  Mermaidcore: "mermaidcore mermaid mermaidstyle mermaidlife nautical aquascape iridescent",
+  Minimalist: "minimalist minimalism capsulewardrobe neutral timeless simple",
+  "Mob Wife": "mobwife mobwifeaesthetic oldhollywood glamour leopardprint fauxfur maximalist",
+  Normcore: "normcore everydaystyle basic casual minimalist simple capsulewardrobe",
+  "Office Siren": "officesiren corporate 90sfashion y2kfashion workwear businesscore",
+  "Old Money": "oldmoney oldmoneyaesthetic quietluxury preppy classicstyle timeless",
+  "Phoebe Buffay Style": "phoebebuffay friends 90sfashion boho vintage eclectic thrifted maxiskirt crochet whimsical",
+  Preppy: "preppy preppystyle ivyleague oldmoney classicstyle countryclub collegiate nautical ralphlauren lillypulitzer",
+  Punkcore: "punk punkcore punkfashion punkmusic punkstyle punkgirl edgy leather punkrock music",
+  "Quiet Luxury": "quietluxury oldmoney capsulewardrobe timelessstyle minimalist linen cashmere neutralstyle",
+  Rainbowcore: "rainbowcore rainbow pride lgbtq lgbtqia gaypride queer pridemonth",
+  "Retro Glam": "retroglam oldhollywood regal royalty tweed skirtsuit careerchic formal businessprofessional",
+  Rocker: "rock rockandroll rocker rockerchic rockmusic music punkrock grunge rockabilly gothrock glamrock",
+  Skater: "skater skate skateboard skatergirl skatelife streetwear vans baggy graphictee skateculture",
+  "Slow Fashion": "slowfashion sustainablefashion ethicalfashion quality timeless naturalfibers linen organiccotton",
+  Southwestern: "southwestern bohowestern western country rodeo turquoise desertstyle cowgirl",
+  Sportswear: "sportswear athletic teamwear activewear nike adidas jersey performance sports",
+  Steampunk: "steampunk victorian industrial corset gothic brass fantasy alternative steampunkfashion",
+  Streetwear: "streetwear streetstyle urban hiphop sneakers oversized supreme stussy graphictee menswear",
+  Techwear: "techwear functionalfashion tactical utility gorpcore techwearstyle futuristic outdoor goretex contemporary",
+  "Tomato Girl": "tomatogirl tomatogirlsummer mediterranean european linen summerstyle coastal italiansummer",
+  Twee: "twee quirky retro indie peterpancollar vintage cute whimsical preppy",
+  Western: "western westernstyle cowboy cowgirl cowboycore country rodeo boots westernfashion wildwest",
+  "Y2K Vintage": "y2k y2kvintage 2000sfashion bratz babytee lowrise bling vintage parishilton juicycouture",
+  "Y2K Style": "y2k y2kaesthetic bratz y2kprincess babytee lowrise microskirt haltertop bling 2000sfashion",
+};
+
+// Never a set word: brands, trademarks and people (never in a hashtag), a
+// slip (Y3K), an age word (only on her say-so), and filler that says nothing.
+const NOT_A_SET_WORD = new Set(
+  "barbiedoll barbiestyle barbiegirl malibubarbie ellewoods ralphlauren lillypulitzer nike adidas supreme stussy vans bratz parishilton juicycouture nickelodeon friends shakespeare coachella burningman goretex twitchgirl kpop lolita dadbod y3k vintage vintagepreppy vintagekids thrifted retro basic casual simple cute bold vibrant everyday everydaystyle quality formal music art classic classicstyle timeless timelessstyle neutral neutralstyle earthy alternative edgy cozy nature outdoors outdoor performance workout athletic contemporary fantasy sports summer".split(
+    " ",
+  ),
+);
+
+/**
+ * The words from Vendoo's set for this aesthetic that may stand as a 5th
+ * hashtag: not the aesthetic itself or another catalogue aesthetic (those
+ * need their own reason), and nothing from the list above.
+ */
+export function setWordsOf(aesthetic: string): string[] {
+  const name = aestheticOfHashtag(aesthetic);
+  return (VENDOO_HASHTAGS[name] ?? "")
+    .split(" ")
+    .filter((w) => w && !NOT_A_SET_WORD.has(w) && !aestheticOfHashtag(w));
 }
