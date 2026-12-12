@@ -26,7 +26,7 @@ import { getClient, parseModelJson, anthropicAuthError } from "@/lib/anthropic";
 import { resolveModel } from "@/lib/models";
 import {
   PROFILE_ROUTER_PROMPT,
-  buildProfiledAnalysisPrompt,
+  analysisPromptParts,
   normalizeItemProfile,
 } from "@/lib/prompts";
 import { toImageBlock, type ImageBlock } from "@/lib/images";
@@ -160,7 +160,7 @@ export function buildAnalysisParams(
   analysisModel: string,
   imageBlocks: ImageBlock[],
 ): Anthropic.MessageCreateParamsNonStreaming {
-  const systemPrompt = buildProfiledAnalysisPrompt(profile);
+  const { shared, addon } = analysisPromptParts(profile);
   return {
     model: analysisModel,
     max_tokens: 5000,
@@ -173,12 +173,17 @@ export function buildAnalysisParams(
     // minutes apart, so the rules stay cached; a 1-hour cache would cost
     // more for a lone item (2× write instead of 1.25×). Tried 10 Nov,
     // dropped 11 Nov 2026 at the seller's choice.
+    // The shared rules carry the cache mark and the short part for this kind
+    // of item comes after them, so a second kind of item in the same batch
+    // reads the shared rules from the cache instead of paying for them again
+    // (12 Dec 2026: three kinds in one batch paid three full writes).
     system: [
       {
         type: "text",
-        text: systemPrompt,
+        text: shared,
         cache_control: { type: "ephemeral" },
       },
+      ...(addon ? [{ type: "text" as const, text: addon }] : []),
     ],
     messages: [
       {

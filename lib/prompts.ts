@@ -606,21 +606,32 @@ export const DOUBTS_SECTION = `
 
 DOUBTS ("doubts") — what you are NOT sure of, so the seller decides with one click instead of finding a mistake later. Report a doubt when a fact that matters to a buyer rests on weak or conflicting evidence: the metal or the material (a screenshot says brass but the colour looks like copper; a piece looks silver but has no stamp), parts made of different metals or materials, or her typed notes disagreeing with a screenshot or a label. Each doubt: "field" — the eBay field it decides ("Metal", "Material", "Color"…), "options" — two to four values from eBay's usual words, the one you used FIRST, and "why" — one short plain sentence a seller understands ("The screenshot says brass; the flower looks like copper."). When an item is made of two metals, put the one there is most of first: that one is the Metal; the other is named in the title and the description. No doubts is a normal answer: return [] when the evidence is clear. Never a doubt about the brand — the brand has its own box.`;
 
-export function buildProfiledAnalysisPrompt(profile: string): string {
+/**
+ * The writing rules in two parts (point 7 of the review, 12 Dec 2026): the
+ * part every kind of item shares, and the short part for this kind. Sent as
+ * two blocks so the shared part is paid for in full once per batch, not once
+ * per kind of item; together they are word for word the same instruction.
+ */
+export function analysisPromptParts(profile: string): { shared: string; addon: string } {
   const normalized = normalizeItemProfile(profile);
-  const addon = PROFILE_PROMPT_ADDONS[normalized] ?? "";
-  return (
-    ANALYSIS_PROMPT +
-    MEASUREMENTS_SECTION +
-    "\n\n" +
-    SELLER_NOTES_RULES +
-    DOUBTS_SECTION +
-    AESTHETICS_SECTION +
-    CONTACT_SECTION +
-    MAKER_MARKS_SECTION +
-    VINTAGE_SECTION +
-    addon
-  );
+  return {
+    shared:
+      ANALYSIS_PROMPT +
+      MEASUREMENTS_SECTION +
+      "\n\n" +
+      SELLER_NOTES_RULES +
+      DOUBTS_SECTION +
+      AESTHETICS_SECTION +
+      CONTACT_SECTION +
+      MAKER_MARKS_SECTION +
+      VINTAGE_SECTION,
+    addon: PROFILE_PROMPT_ADDONS[normalized] ?? "",
+  };
+}
+
+export function buildProfiledAnalysisPrompt(profile: string): string {
+  const { shared, addon } = analysisPromptParts(profile);
+  return shared + addon;
 }
 
 // ── Sorting prompts (ported from sort_photos in the Python script) ──────────
