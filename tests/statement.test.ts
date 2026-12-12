@@ -141,12 +141,13 @@ describe("the program's guarantees", () => {
     expect(tags.hashtags).toEqual(["#heartnecklace", "#romantic"]);
     expect(tags.etsy_tags).toEqual(["gift for her"]);
   });
-  it("a statement piece: its statement hashtag and Etsy tag", () => {
-    const tags = statementTags(listing({ statement: { answer: "yes", measure: "ruler: pendant 2 in" } }));
-    expect(tags.hashtags).toEqual(["#heartnecklace", "#statementnecklace", "#romantic", "#minimalist", "#cottagecore"]);
+  it("a statement piece: its statement Etsy tag, no statement hashtag (12 Dec 2026)", () => {
+    const l = listing({ statement: { answer: "yes", measure: "ruler: pendant 2 in" } });
+    const tags = statementTags(l);
+    expect(tags.hashtags).toEqual(l.hashtags);
     expect(tags.etsy_tags).toEqual(["heart necklace", "silver pendant", "gift for her", "statement necklace"]);
-    const ring = statementTags(listing({ statement: { answer: "yes", measure: "" }, item_type: "Cocktail Ring", title: "Ring", hashtags: ["#cocktailring"] }));
-    expect(ring.hashtags).toEqual(["#cocktailring", "#statementring"]);
+    const ring = statementTags(listing({ statement: { answer: "yes", measure: "" }, item_type: "Cocktail Ring", title: "Ring", etsy_tags: ["cocktail ring"] }));
+    expect(ring.etsy_tags).toEqual(["cocktail ring", "statement ring"]);
   });
   it("not jewellery, or written before the rule: nothing changes", () => {
     const old = listing();
@@ -198,7 +199,7 @@ describe('"Statement? Yes / No" in Not sure — free, no AI', () => {
     expect(r.facts).toBe("");
     expect(r.patch.statement).toEqual({ answer: "yes", measure: "the seller" });
     expect(r.patch.item_specifics?.Style).toBe("Pendant | Statement");
-    expect(r.patch.hashtags).toContain("#statementnecklace");
+    expect(r.patch.etsy_tags).toContain("statement necklace");
     expect(r.changed).toEqual(["Statement: Yes", "Style: Statement added", "Tags"]);
   });
   it("No: Style and tags cleaned; the text update only when big-piece words are in it", () => {
@@ -241,7 +242,7 @@ describe("Update with notes and the online measurements settle it too", () => {
     // The title stays as it was: the word came out before it was compared.
     expect(patch.title).toBeUndefined();
     expect(patch.description?.split("\n")[0]).toBe("Sterling Silver Heart Pendant Necklace 18in");
-    expect(patch.hashtags).toContain("#statementnecklace");
+    expect(patch.etsy_tags).toContain("statement necklace");
     expect(changed).toContain("Statement: Yes");
   });
   it("measured small: Statement out of Style and the tags", () => {

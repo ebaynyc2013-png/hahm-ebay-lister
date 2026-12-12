@@ -85,9 +85,8 @@ export function statementWord(l: Pick<ListingResult, "item_type" | "title">): st
 
 /**
  * The hashtags and Etsy tags kept to the rule: a statement piece has its
- * statement hashtag (in place of the second what-it-is one) and Etsy tag
- * (fourth, after the three most important); any other piece has no tag with
- * a big-piece word.
+ * statement Etsy tag (fourth); any other piece has no tag with a big-piece
+ * word.
  */
 export function statementTags(
   l: Pick<ListingResult, "statement" | "hashtags" | "etsy_tags" | "item_type" | "title">,
@@ -101,11 +100,8 @@ export function statementTags(
     return { hashtags, etsy_tags: etsy };
   }
   const word = statementWord(l);
-  if (!hashtags.some((t) => /statement/i.test(t))) {
-    const tag = `#statement${word}`;
-    if (hashtags.length >= 5) hashtags.splice(1, 1, tag);
-    else hashtags.splice(Math.min(1, hashtags.length), 0, tag);
-  }
+  // No statement hashtag since 12 Dec 2026: the hashtags hold only
+  // aesthetics, the season and a few details (marketplace-tags.ts).
   if (!etsy.some((t) => /statement/i.test(t))) {
     etsy.splice(Math.min(3, etsy.length), 0, `statement ${word}`);
     etsy = etsy.slice(0, 13);

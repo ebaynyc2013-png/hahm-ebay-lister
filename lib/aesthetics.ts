@@ -32,7 +32,7 @@ export const AESTHETICS: Aesthetic[] = [
   { name: "Bikercore", cues: "leather jackets, moto boots, riding gloves, distressed denim, studs, chains, bandanas" },
   { name: "Blokecore", cues: "vintage football jerseys, track jackets, straight-leg jeans, trainers, rugby shirts, windbreakers; 1980s–90s football culture" },
   { name: "Blokette", cues: "football jerseys and track pieces softened with bows, lace and dainty details" },
-  { name: "Bohemian", cues: "embroidery, maxi dresses, fringe, lace, crochet, suede, earthy colours, mixed prints; layered jewellery, cord and leather necklaces, natural materials; home: rattan, bamboo, saturated eclectic colours, layered textiles" },
+  { name: "Bohemian", aliases: ["Boho"], cues: "embroidery, maxi dresses, fringe, lace, crochet, suede, earthy colours, mixed prints; layered jewellery, cord and leather necklaces, natural materials; home: rattan, bamboo, saturated eclectic colours, layered textiles" },
   { name: "Boho Chic", cues: "pared-back bohemian: neutral and earthy colours, linen, crochet, light knits, floral prints, relaxed layering; woven accessories" },
   { name: "Cabincore", cues: "buffalo plaid, chunky sweaters, flannel, hiking boots, moccasins, beanies, wool coats, quilted outerwear" },
   { name: "Cherry Girl", cues: "cherry motifs (also strawberry and citrus), heart details, bold reds and pinks, graphic knitwear, baby tees, cardigans, mini skirts" },
@@ -177,18 +177,45 @@ export const hashtagForm = (s: string) =>
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "");
 
-const AESTHETIC_FORMS = new Set(
-  AESTHETICS.flatMap((a) => [a.name, ...(a.aliases ?? [])]).map(hashtagForm),
+// Every name and alias in hashtag form, to its catalogue name.
+const AESTHETIC_BY_FORM = new Map<string, string>(
+  AESTHETICS.flatMap((a) => [a.name, ...(a.aliases ?? [])].map((n) => [hashtagForm(n), a.name] as [string, string])),
 );
 
 /**
- * Is this hashtag an aesthetic from the catalogue? "#mobwife", "#bohochic",
- * also "#mobwifeaesthetic" or "#y2kstyle" — a name, or a name with one of the
- * words people add to them.
+ * The catalogue aesthetic this hashtag or name is, or "". Exactly a name or
+ * an alias: "#mobwife", "#boho", "#y2k". Since 12 Dec 2026 no added word
+ * ("#mobwifeaesthetic", "#bohocore") — the seller uses the form the Vendoo
+ * list gives, and Barbiecore and Cottagecore keep their "core".
  */
+export function aestheticOfHashtag(tag: string): string {
+  return AESTHETIC_BY_FORM.get(hashtagForm(tag)) ?? "";
+}
+
+/** Is this hashtag an aesthetic from the catalogue? */
 export function isAestheticHashtag(tag: string): boolean {
-  const t = hashtagForm(tag);
-  if (AESTHETIC_FORMS.has(t)) return true;
-  const m = t.match(/^(.+?)(?:aesthetic|style|vibes?|core|look|fashion)$/);
-  return !!m && AESTHETIC_FORMS.has(m[1]);
+  return !!aestheticOfHashtag(tag);
+}
+
+/**
+ * The aesthetics the model returned, each as "Name — what in the photos
+ * shows it" (the seller, 12 Dec 2026: an aesthetic is used only with a
+ * visible reason). Keeps the names that are in the catalogue AND have a
+ * reason, in order, without the reasons — the reasons are the model's check,
+ * never part of the listing.
+ */
+export function reasonedAesthetics(raw: unknown): string[] {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const r of Array.isArray(raw) ? raw : []) {
+    const m = String(r ?? "").match(/^\s*([^—–:]+?)\s*(?:[—–:]|\s-\s)\s*(.*\S.*)$/);
+    if (!m) continue;
+    const name = m[1].trim();
+    const reason = m[2].replace(/[^a-z0-9]/gi, "");
+    const which = aestheticOfHashtag(name);
+    if (!which || reason.length < 3 || seen.has(which)) continue;
+    seen.add(which);
+    out.push(name);
+  }
+  return out;
 }

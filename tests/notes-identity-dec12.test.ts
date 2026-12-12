@@ -6,10 +6,11 @@ import { ANALYSIS_PROMPT } from "@/lib/prompts";
 const notes = "TOUS eyeglass case, not a jewelry box";
 
 describe("her Notes decide what the item is (TOUS, 12 Dec 2026)", () => {
-  it("what_it_is is the first field the AI writes", () => {
-    expect(Object.keys(AI_LISTING_SCHEMA.properties)[0]).toBe("what_it_is");
-    expect(AI_LISTING_SCHEMA.required[0]).toBe("what_it_is");
-    expect(ANALYSIS_PROMPT).toContain('"what_it_is" is the FIRST field');
+  it("item_type is the first field the AI writes, and no field was added", () => {
+    expect(Object.keys(AI_LISTING_SCHEMA.properties)[0]).toBe("item_type");
+    expect(AI_LISTING_SCHEMA.required[0]).toBe("item_type");
+    expect(Object.keys(AI_LISTING_SCHEMA.properties)).not.toContain("what_it_is");
+    expect(ANALYSIS_PROMPT).toContain('"item_type" is the FIRST field');
   });
 
   it("reads what it is and what it is not", () => {

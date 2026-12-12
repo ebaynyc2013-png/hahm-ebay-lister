@@ -4,6 +4,7 @@ import { CopyButton } from "./CopyButton";
 import {
   ETSY_TAG_LIMIT,
   ETSY_TAG_MAX_CHARS,
+  HASHTAG_LIMIT,
   MERCARI_HASHTAGS,
   etsyTagLine,
   hashtagLine,
@@ -31,7 +32,7 @@ function etsyProblems(tags: string[]): string[] {
   for (const t of tags) {
     const k = t.toLowerCase();
     if (t.length > ETSY_TAG_MAX_CHARS) out.push(`"${t}" is over ${ETSY_TAG_MAX_CHARS} characters`);
-    else if (!/^[\p{L}\p{N}' _-]+$/u.test(t)) out.push(`"${t}" has a character Etsy refuses`);
+    else if (!/^[\p{L}\p{N}]+(?:['-][\p{L}\p{N}]+)*(?: [\p{L}\p{N}]+(?:['-][\p{L}\p{N}]+)*)*$/u.test(t)) out.push(`"${t}" has a character Etsy refuses`);
     else if (seen.has(k)) out.push(`"${t}" twice`);
     seen.add(k);
   }
@@ -97,7 +98,7 @@ export function OtherShopsTags({
       <div className="tag-line">
         <span className="tag-k">
           Depop / Mercari / Poshmark
-          <small> · Mercari takes the first {MERCARI_HASHTAGS}</small>
+          <small> · Mercari and Poshmark take the first {MERCARI_HASHTAGS}, Depop all {HASHTAG_LIMIT}</small>
         </span>
         <textarea
           aria-label="Hashtags for Depop, Mercari and Poshmark"

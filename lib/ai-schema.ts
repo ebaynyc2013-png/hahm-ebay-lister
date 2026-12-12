@@ -15,7 +15,9 @@ export const AI_LISTING_SCHEMA = {
     // What the item is, said FIRST (the seller, 12 Dec 2026): her Notes "TOUS
     // eyeglass case, not a jewelry box" fixed only the title, because
     // category and category_hint came first and had already said jewelry box.
-    what_it_is: string,
+    // Moved, not added: the answer form is at Anthropic's size limit (see
+    // "statement" below), so no new field.
+    item_type: string,
     category: string,
     category_hint: string,
     // Looked for before the brand is named: a mark seen first is a mark the
@@ -36,7 +38,6 @@ export const AI_LISTING_SCHEMA = {
         required: ["brand", "why"],
       },
     },
-    item_type: string,
     color: strings,
     size: string,
     material: string,
@@ -134,14 +135,13 @@ export const AI_LISTING_SCHEMA = {
     },
   },
   required: [
-    "what_it_is",
+    "item_type",
     "category",
     "category_hint",
     "maker_marks",
     "brand",
     "brand_source",
     "brand_candidates",
-    "item_type",
     "color",
     "size",
     "material",

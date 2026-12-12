@@ -1,52 +1,73 @@
 import { describe, expect, it } from "vitest";
-import {
-  cleanEtsyTags,
-  cleanHashtags,
-  etsyTagLine,
-  hashtagLine,
-  tagEvidence,
-} from "@/lib/marketplace-tags";
-import { isAestheticHashtag } from "@/lib/aesthetics";
+import { cleanEtsyTags, cleanHashtags, etsyTagLine, hashtagLine, tagEvidence } from "@/lib/marketplace-tags";
+import { aestheticOfHashtag, isAestheticHashtag, reasonedAesthetics } from "@/lib/aesthetics";
 
+const NONE = { karat: false, sterling: false };
 const KARAT = { karat: true, sterling: false };
 const STERLING = { karat: false, sterling: true };
 
-describe("Etsy tags are ones Etsy accepts when pasted", () => {
-  it("keeps 13 tags of at most 20 characters, in order, no repeats", () => {
+describe("Etsy tags: her rules of 12 Dec 2026", () => {
+  it("keeps 13 of at most 20 characters, letters, digits and spaces only", () => {
     const tags = cleanEtsyTags(
       [
         "Cord Necklace",
         "vintage pendant necklace", // 24 characters — Etsy refuses it
         "Tiffany & Co",
-        "boho/hippie",
-        "cord necklace", // repeat
-        "Châtelaine",
-        "mom’s gift",
-        "#boho",
+        "boho/hippie necklace",
+        "Châtelaine chain",
+        "mom’s pendant",
+        "#boho necklace",
         "a, b",
+        "-silver tone cuff",
+        "snake_chain",
         ...Array.from({ length: 10 }, (_, i) => `tag ${i}`),
       ],
-      KARAT,
+      NONE,
     );
-    expect(tags.slice(0, 7)).toEqual([
+    expect(tags.slice(0, 9)).toEqual([
       "cord necklace",
       "tiffany and co",
-      "boho hippie",
-      "chatelaine",
-      "mom's gift",
-      "boho",
+      "boho hippie necklace",
+      "chatelaine chain",
+      "mom's pendant",
+      "boho necklace",
       "a b",
+      "silver tone cuff",
+      "snake chain",
     ]);
     expect(tags).toHaveLength(13);
     for (const t of tags) {
       expect(t.length).toBeLessThanOrEqual(20);
-      expect(t).toMatch(/^[a-z0-9' _-]+$/);
+      expect(t).toMatch(/^[a-z0-9]+(?:['-][a-z0-9]+)*(?: [a-z0-9]+(?:['-][a-z0-9]+)*)*$/);
     }
     expect(etsyTagLine(tags.slice(0, 2))).toBe("cord necklace, tiffany and co");
   });
 
+  it("no two the same, even in another order or form", () => {
+    expect(cleanEtsyTags(["pink barbiecore case", "barbiecore pink case", "eyeglass case", "eyeglass cases"])).toEqual([
+      "pink barbiecore case",
+      "eyeglass case",
+    ]);
+    // "glasses" is not a plural to fold.
+    expect(cleanEtsyTags(["reading glasses case", "reading glass case"])).toEqual([
+      "reading glasses case",
+      "reading glass case",
+    ]);
+  });
+
+  it("an aesthetic never alone as one tag", () => {
+    expect(cleanEtsyTags(["barbiecore", "y2k", "old money", "barbiecore case", "old money purse"])).toEqual([
+      "barbiecore case",
+      "old money purse",
+    ]);
+  });
+
+  it('"gift" only on a new item', () => {
+    expect(cleanEtsyTags(["gift for her", "pink case"])).toEqual(["pink case"]);
+    expect(cleanEtsyTags(["gift for her", "pink case"], NONE, { isNew: true })).toEqual(["gift for her", "pink case"]);
+  });
+
   it("says gold tone and silver tone unless a karat or sterling mark is seen", () => {
-    // The Premier Designs pendant is gold-plated, not gold (the seller, 28 Oct 2026).
     expect(cleanEtsyTags(["gold pendant", "silver ring", "gold tone chain", "gold-plated cuff"])).toEqual([
       "gold tone pendant",
       "silver tone ring",
@@ -64,65 +85,95 @@ describe("Etsy tags are ones Etsy accepts when pasted", () => {
   });
 });
 
-describe("hashtags: 1–2 say what it is, 3–5 are aesthetics (the seller, 28 Oct 2026)", () => {
-  it("puts them in her order whatever order the model wrote", () => {
-    const tags = cleanHashtags(
-      ["#mobwife", "#pendantnecklace", "#phoebebuffaystyle", "#cordnecklace", "#bohemian"],
-      KARAT,
-      isAestheticHashtag,
-    );
-    expect(tags).toEqual([
-      "#pendantnecklace",
-      "#cordnecklace",
-      "#mobwife",
-      "#phoebebuffaystyle",
-      "#bohemian",
+describe("hashtags: her rules of 12 Dec 2026", () => {
+  const shows = ["Barbiecore", "Coquette", "Y2K Style", "Preppy"];
+
+  it("2 aesthetics, the season, then more aesthetics — whatever order the model wrote", () => {
+    const tags = cleanHashtags(["#y2k", "#winter", "#barbiecore", "#preppy", "#coquette"], { aesthetics: shows });
+    expect(tags).toEqual(["#y2k", "#barbiecore", "#winter", "#preppy", "#coquette"]);
+    // Mercari and Poshmark take the first three.
+    expect(hashtagLine(tags.slice(0, 3))).toBe("#y2k #barbiecore #winter");
+  });
+
+  it("no season (jewellery, accessories): the 3rd is the next aesthetic", () => {
+    expect(cleanHashtags(["#barbiecore", "#coquette", "#preppy", "#pink"], { aesthetics: shows })).toEqual([
+      "#barbiecore",
+      "#coquette",
+      "#preppy",
+      "#pink",
     ]);
-    // Mercari takes the first three: two that say what it is, one aesthetic.
-    expect(hashtagLine(tags.slice(0, 3))).toBe("#pendantnecklace #cordnecklace #mobwife");
   });
 
-  it("fills with what-it-is tags when fewer aesthetics honestly fit", () => {
+  it("details only when no aesthetic is left: pattern, then valuable material, then colour", () => {
     expect(
-      cleanHashtags(["#cigarettecase", "#engravedcigarettecase", "#oldmoney", "#retroglam", "#silvertonecase"], KARAT, isAestheticHashtag),
-    ).toEqual(["#cigarettecase", "#engravedcigarettecase", "#oldmoney", "#retroglam", "#silvertonecase"]);
-  });
-
-  it("never says gold or silver without a mark", () => {
-    expect(cleanHashtags(["#goldnecklace", "#hammeredgold", "#silverring", "#goldtonechain"])).toEqual([
-      "#goldtonenecklace",
-      "#hammeredgoldtone",
-      "#silvertonering",
-      "#goldtonechain",
+      cleanHashtags(["#hotpink", "#wool", "#preppy", "#plaid", "#fall", "#oldmoney"], {
+        aesthetics: ["Preppy", "Old Money"],
+      }),
+    ).toEqual(["#preppy", "#oldmoney", "#fall", "#plaid", "#wool"]);
+    // Fewer than 2 aesthetics: details take their places.
+    expect(cleanHashtags(["#babyblue", "#preppy", "#silk"], { aesthetics: ["Preppy"] })).toEqual([
+      "#preppy",
+      "#silk",
+      "#babyblue",
     ]);
-    expect(cleanHashtags(["#14kgoldring", "#goldnecklace"], KARAT)).toEqual(["#14kgoldring", "#goldnecklace"]);
   });
 
-  it("drops a bare generic word, a size or a measurement", () => {
+  it("only an aesthetic the photos show, in the list's own form", () => {
     expect(
-      cleanHashtags(["#necklace", "#boho", "#vintage", "#3inchheels", "#18in", "#size7", "#strappysandals", "#90s", "#y2kstyle"], KARAT),
-    ).toEqual(["#strappysandals", "#90s", "#y2kstyle"]);
+      cleanHashtags(["#cottagecore", "#mobwife", "#bohocore", "#boho", "#barbie", "#gypsy", "#mobwifeaesthetic"], {
+        aesthetics: ["Bohemian — fringe and suede", "Cottagecore"].map((a) => a.split(" — ")[0]),
+      }),
+    ).toEqual(["#cottagecore", "#boho"]);
   });
 
-  it("joins words, lowercases, adds # and keeps no repeats", () => {
-    expect(cleanHashtags(["Pendant Necklace", "#pendantnecklace", "Mob Wife"], KARAT, isAestheticHashtag)).toEqual([
-      "#pendantnecklace",
-      "#mobwife",
+  it("never a brand, what the item is, a size, or a material that is not valuable", () => {
+    expect(
+      cleanHashtags(["#tous", "#toushandbag", "#eyeglasscase", "#18in", "#leatherette", "#polyester", "#leather", "#velvet"], {
+        aesthetics: [],
+        brand: "Tous",
+      }),
+    ).toEqual(["#velvet"]);
+  });
+
+  it("leather only when genuine; gold and silver only with a mark", () => {
+    const real = tagEvidence("Label: Genuine Leather");
+    expect(real.genuineLeather).toBe(true);
+    expect(tagEvidence("Faux leather, PU").genuineLeather).toBe(false);
+    expect(cleanHashtags(["#leather"], { evidence: real })).toEqual(["#leather"]);
+    expect(cleanHashtags(["#leather"], {})).toEqual([]);
+    expect(cleanHashtags(["#gold", "#sterlingsilver"], {})).toEqual(["#goldtone", "#silvertone"]);
+    expect(cleanHashtags(["#gold", "#sterlingsilver"], { evidence: { karat: true, sterling: true } })).toEqual([
+      "#gold",
+      "#sterlingsilver",
     ]);
   });
 });
 
-describe("reading the listing for a mark", () => {
+describe("reading the listing", () => {
   it("finds karat and sterling stamps, not a colour word", () => {
-    expect(tagEvidence("Hallmarks: stamped 14K on the clasp")).toEqual({ karat: true, sterling: false });
-    expect(tagEvidence("Stamped 925 THAILAND")).toEqual({ karat: false, sterling: true });
-    expect(tagEvidence("Gold tone pendant on a brown cord. Color: Gold")).toEqual({ karat: false, sterling: false });
+    expect(tagEvidence("Hallmarks: stamped 14K on the clasp")).toMatchObject({ karat: true, sterling: false });
+    expect(tagEvidence("Stamped 925 THAILAND")).toMatchObject({ karat: false, sterling: true });
+    expect(tagEvidence("Gold tone pendant on a brown cord. Color: Gold")).toMatchObject({ karat: false, sterling: false });
   });
 
-  it("knows the catalogue's aesthetics as hashtags, with aliases", () => {
-    for (const t of ["#mobwife", "#lightacademia", "#bohochic", "#y2k", "#mobwifeaesthetic", "#midcenturymodern"])
+  it("knows the catalogue's aesthetics in their exact forms only", () => {
+    for (const t of ["#mobwife", "#lightacademia", "#bohochic", "#y2k", "#boho", "#barbiecore", "#midcenturymodern"])
       expect(isAestheticHashtag(t), t).toBe(true);
-    for (const t of ["#pendantnecklace", "#cigarettecase", "#westernboots"])
+    for (const t of ["#pendantnecklace", "#mobwifeaesthetic", "#bohocore", "#barbie", "#westernboots"])
       expect(isAestheticHashtag(t), t).toBe(false);
+    expect(aestheticOfHashtag("Boho")).toBe("Bohemian");
+  });
+
+  it("keeps an aesthetic only with a visible reason, and drops the reason", () => {
+    expect(
+      reasonedAesthetics([
+        "Barbiecore — hot pink leatherette",
+        "Retro Glam: velvet-lined case",
+        "Coquette",
+        "Y2K Style - glossy pink",
+        "Made Up — something",
+        "Barbiecore — again",
+      ]),
+    ).toEqual(["Barbiecore", "Retro Glam", "Y2K Style"]);
   });
 });

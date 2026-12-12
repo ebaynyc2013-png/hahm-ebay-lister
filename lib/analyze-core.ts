@@ -6,7 +6,7 @@ import { lessonBlocks, lessonsSchema } from "@/lib/tag-lessons";
 import { phraseBlocks, phrasesSchema } from "@/lib/style-phrase-blocks";
 import { formatDescription } from "@/lib/description-format";
 import { cleanEtsyTags, cleanHashtags, tagEvidence } from "@/lib/marketplace-tags";
-import { isAestheticHashtag } from "@/lib/aesthetics";
+import { reasonedAesthetics } from "@/lib/aesthetics";
 import { acceptedPhotoFact } from "@/lib/photo-facts";
 import { notesSupport } from "@/lib/note-facts";
 import { notesIdentityFix, sellerNotesBlocks } from "@/lib/seller-notes";
@@ -244,6 +244,9 @@ export function finishListing(text: string, ctx: FinishContext): ListingResult {
       supported.map((s: any) => [s.name, s.value]),
     ),
   });
+  // An aesthetic only with a reason the photos show; the reasons are the
+  // model's check and never reach the listing (the seller, 12 Dec 2026).
+  listing.aesthetics = reasonedAesthetics(listing.aesthetics);
   // A bare number on an Italian label is an Italian size (Prada 36 is
   // IT 36 = US 0, XS — 1 Nov 2026), before the size is converted.
   italianSizeFix(listing, listing.item_specifics?.Size);
@@ -264,7 +267,7 @@ export function finishListing(text: string, ctx: FinishContext): ListingResult {
   if (ctx.sellerNotes) listing.seller_notes = ctx.sellerNotes;
   // Nothing names what her Notes say it is not — type, category, searches,
   // tags (the seller, 12 Dec 2026: a TOUS eyeglass case stayed a jewelry box).
-  notesIdentityFix(listing, ctx.sellerNotes, typeof raw.what_it_is === "string" ? raw.what_it_is : "");
+  notesIdentityFix(listing, ctx.sellerNotes, typeof raw.item_type === "string" ? raw.item_type : "");
   listing.doubts = cleanDoubts(listing.doubts);
   listing.evidence = Object.fromEntries(
     supported.map((s: any) => [s.name, s.photoIndices]),
@@ -329,10 +332,18 @@ listing.description = descriptionBody ? `${listing.title}\n\n${descriptionBody}`
       listing.condition_notes,
       ...Object.values(listing.item_specifics ?? {}),
       ...(listing.maker_marks ?? []),
+      ctx.sellerNotes ?? "",
     ].join(" "),
   );
-  listing.hashtags = cleanHashtags(listing.hashtags, marks, isAestheticHashtag);
-  listing.etsy_tags = cleanEtsyTags(listing.etsy_tags, marks);
+  // Her tag rules of 12 Dec 2026 (marketplace-tags.ts).
+  listing.hashtags = cleanHashtags(listing.hashtags, {
+    evidence: marks,
+    aesthetics: listing.aesthetics,
+    brand: listing.brand,
+  });
+  listing.etsy_tags = cleanEtsyTags(listing.etsy_tags, marks, {
+    isNew: /^new/i.test(String(listing.ebay_condition || listing.condition || "")),
+  });
   // A statement hashtag for a statement piece; no big-piece word on the
   // tags of any other.
   Object.assign(listing, statementTags(listing));

@@ -81,7 +81,7 @@ export interface ListingResult {
   /**
    * For the seller's other shops, shown on the card for copying and never
    * sent to eBay: up to 5 hashtags for Depop and Mercari (most important
-   * first — Mercari takes 3), and 13 Etsy tags.
+   * first — Mercari and Poshmark take 3, Depop 5), and 13 Etsy tags.
    */
   hashtags?: string[];
   etsy_tags?: string[];
