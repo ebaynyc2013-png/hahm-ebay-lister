@@ -9,7 +9,7 @@ import { cleanEtsyTags, cleanHashtags, tagEvidence } from "@/lib/marketplace-tag
 import { isAestheticHashtag } from "@/lib/aesthetics";
 import { acceptedPhotoFact } from "@/lib/photo-facts";
 import { notesSupport } from "@/lib/note-facts";
-import { sellerNotesBlocks } from "@/lib/seller-notes";
+import { notesIdentityFix, sellerNotesBlocks } from "@/lib/seller-notes";
 import { cleanDoubts } from "@/lib/listing-mismatch";
 import {
   isStatement,
@@ -262,6 +262,9 @@ export function finishListing(text: string, ctx: FinishContext): ListingResult {
   // Kept with the listing: the eBay pass and "Update with notes" read
   // the same words (12 Nov 2026).
   if (ctx.sellerNotes) listing.seller_notes = ctx.sellerNotes;
+  // Nothing names what her Notes say it is not — type, category, searches,
+  // tags (the seller, 12 Dec 2026: a TOUS eyeglass case stayed a jewelry box).
+  notesIdentityFix(listing, ctx.sellerNotes, typeof raw.what_it_is === "string" ? raw.what_it_is : "");
   listing.doubts = cleanDoubts(listing.doubts);
   listing.evidence = Object.fromEntries(
     supported.map((s: any) => [s.name, s.photoIndices]),

@@ -12,6 +12,10 @@ export const AI_LISTING_SCHEMA = {
   type: "object",
   additionalProperties: false,
   properties: {
+    // What the item is, said FIRST (the seller, 12 Dec 2026): her Notes "TOUS
+    // eyeglass case, not a jewelry box" fixed only the title, because
+    // category and category_hint came first and had already said jewelry box.
+    what_it_is: string,
     category: string,
     category_hint: string,
     // Looked for before the brand is named: a mark seen first is a mark the
@@ -130,6 +134,7 @@ export const AI_LISTING_SCHEMA = {
     },
   },
   required: [
+    "what_it_is",
     "category",
     "category_hint",
     "maker_marks",
