@@ -46,7 +46,7 @@ const WORD: Record<string, string> = {
   XL: "X-Large",
 };
 
-const CLOTHING =
+export const CLOTHING =
   /\b(dress(?:es)?|tops?|shirts?|t-?shirts?|tees?|blouses?|sweaters?|cardigans?|jackets?|coats?|blazers?|skirts?|pants|trousers|jeans|shorts|jumpsuits?|rompers?|vests?|hoodies?|sweatshirts?|tanks?|camis?|camisoles?|tunics?|suits?|bodysuits?|pullovers?|jumpers?|kimonos?|leggings|gowns?|clothing|apparel|tops & blouses)\b/i;
 const NOT_CLOTHING = /\b(rings?|jewel(?:le)?ry|necklaces?|bracelets?|earrings?|pendants?|watch(?:es)?)\b/i;
 

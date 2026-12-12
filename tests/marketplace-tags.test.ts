@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { cleanEtsyTags, cleanHashtags, etsyTagLine, hashtagLine, tagEvidence } from "@/lib/marketplace-tags";
-import { aestheticOfHashtag, isAestheticHashtag, reasonedAesthetics } from "@/lib/aesthetics";
+import { aestheticOfHashtag, isAestheticHashtag, reasonedAesthetics, setWordsOf } from "@/lib/aesthetics";
 
 const NONE = { karat: false, sterling: false };
 const KARAT = { karat: true, sterling: false };
@@ -86,42 +86,61 @@ describe("Etsy tags: her rules of 12 Dec 2026", () => {
 });
 
 describe("hashtags: her rules of 12 Dec 2026", () => {
-  const shows = ["Barbiecore", "Coquette", "Y2K Style", "Preppy"];
+  const tous = ["Barbiecore", "Coquette", "Y2K Style", "Preppy"];
 
-  it("2 aesthetics, the season, then more aesthetics — whatever order the model wrote", () => {
-    const tags = cleanHashtags(["#y2k", "#winter", "#barbiecore", "#preppy", "#coquette"], { aesthetics: shows });
+  it("clothing: aesthetic, aesthetic, season, aesthetic, aesthetic — no details", () => {
+    const tags = cleanHashtags(["#y2k", "#winter", "#barbiecore", "#hotpink", "#preppy", "#coquette", "#wool"], {
+      aesthetics: tous,
+      kind: "clothing",
+    });
     expect(tags).toEqual(["#y2k", "#barbiecore", "#winter", "#preppy", "#coquette"]);
     // Mercari and Poshmark take the first three.
     expect(hashtagLine(tags.slice(0, 3))).toBe("#y2k #barbiecore #winter");
-  });
-
-  it("no season (jewellery, accessories): the 3rd is the next aesthetic", () => {
-    expect(cleanHashtags(["#barbiecore", "#coquette", "#preppy", "#pink"], { aesthetics: shows })).toEqual([
-      "#barbiecore",
-      "#coquette",
+    // A piece worn all year: an aesthetic in the 3rd place.
+    expect(cleanHashtags(["#preppy", "#oldmoney", "#coquette"], { aesthetics: ["Preppy", "Old Money", "Coquette"], kind: "clothing" })).toEqual([
       "#preppy",
-      "#pink",
+      "#oldmoney",
+      "#coquette",
     ]);
   });
 
-  it("details only when no aesthetic is left: pattern, then valuable material, then colour", () => {
+  it("clothing: when aesthetics run out, a word from an aesthetic's Vendoo set", () => {
+    expect(cleanHashtags(["#barbiecore", "#dollcore", "#hotpink", "#summer"], { aesthetics: ["Barbiecore"], kind: "clothing" })).toEqual([
+      "#barbiecore",
+      "#dollcore",
+      "#summer",
+    ]);
+  });
+
+  it("everything else: the detail 3rd — pattern, then valuable material, then colour", () => {
     expect(
-      cleanHashtags(["#hotpink", "#wool", "#preppy", "#plaid", "#fall", "#oldmoney"], {
-        aesthetics: ["Preppy", "Old Money"],
+      cleanHashtags(["#barbiecore", "#coquette", "#y2k", "#preppy", "#hotpink", "#winter"], { aesthetics: tous, kind: "other" }),
+    ).toEqual(["#barbiecore", "#coquette", "#hotpink", "#y2k", "#preppy"]);
+    expect(
+      cleanHashtags(["#hotpink", "#wool", "#preppy", "#plaid", "#oldmoney"], { aesthetics: ["Preppy", "Old Money"], kind: "other" }),
+    ).toEqual(["#preppy", "#oldmoney", "#plaid", "#wool", "#hotpink"]);
+  });
+
+  it("jewellery: the detail 3rd — stone, then motif, then form; never cz, metal or size", () => {
+    expect(
+      cleanHashtags(["#coquette", "#heart", "#cz", "#sterlingsilver", "#925", "#gold", "#pearl", "#oldmoney", "#size7", "#pavering", "#retroglam"], {
+        aesthetics: ["Coquette", "Old Money", "Retro Glam"],
+        kind: "jewelry",
+        evidence: { karat: true, sterling: true },
       }),
-    ).toEqual(["#preppy", "#oldmoney", "#fall", "#plaid", "#wool"]);
-    // Fewer than 2 aesthetics: details take their places.
-    expect(cleanHashtags(["#babyblue", "#preppy", "#silk"], { aesthetics: ["Preppy"] })).toEqual([
+    ).toEqual(["#coquette", "#oldmoney", "#pearl", "#retroglam", "#heart"]);
+    // No detail: the 3rd is an aesthetic, then a set word.
+    expect(cleanHashtags(["#coquette", "#dollette", "#preppy"], { aesthetics: ["Coquette", "Preppy"], kind: "jewelry" })).toEqual([
+      "#coquette",
       "#preppy",
-      "#silk",
-      "#babyblue",
+      "#dollette",
     ]);
   });
 
   it("only an aesthetic the photos show, in the list's own form", () => {
     expect(
-      cleanHashtags(["#cottagecore", "#mobwife", "#bohocore", "#boho", "#barbie", "#gypsy", "#mobwifeaesthetic"], {
-        aesthetics: ["Bohemian — fringe and suede", "Cottagecore"].map((a) => a.split(" — ")[0]),
+      cleanHashtags(["#cottagecore", "#mobwife", "#bohocore", "#boho", "#barbie", "#barbiedoll", "#gypsy", "#mobwifeaesthetic"], {
+        aesthetics: ["Bohemian", "Cottagecore"],
       }),
     ).toEqual(["#cottagecore", "#boho"]);
   });
@@ -146,6 +165,13 @@ describe("hashtags: her rules of 12 Dec 2026", () => {
       "#gold",
       "#sterlingsilver",
     ]);
+  });
+
+  it("Vendoo set words: no brand, trademark or filler", () => {
+    expect(setWordsOf("Barbiecore")).toEqual(expect.arrayContaining(["dollcore", "bubblegum", "livingdoll"]));
+    expect(setWordsOf("Barbiecore")).not.toContain("barbiedoll");
+    expect(setWordsOf("Preppy")).not.toContain("ralphlauren");
+    expect(setWordsOf("Coquette")).toContain("dollette");
   });
 });
 

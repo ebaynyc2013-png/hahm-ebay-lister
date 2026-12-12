@@ -5,11 +5,9 @@
  * Her rules of 12 Dec 2026 replace the earlier ones (27–28 Oct 2026):
  *
  * Hashtags — one line shared by Depop, Poshmark and Mercari. Mercari and
- * Poshmark take the first 3, Depop all 5, so the first 3 matter most. They
- * hold only aesthetics, the season and a few details: 1st and 2nd an
- * aesthetic, 3rd the season (only where a season belongs), then more
- * aesthetics, and only when none are left a detail — the pattern first, then
- * a valuable material, then the shade or colour. Never a brand.
+ * Poshmark take the first 3, Depop all 5, so the first 3 matter most. Three
+ * layouts — clothing and shoes, jewellery, everything else — see
+ * cleanHashtags. Never a brand.
  *
  * Etsy — 13 tags, each at most 20 characters, letters, digits and spaces (an
  * apostrophe or hyphen only inside a word), all different, an aesthetic never
@@ -18,7 +16,7 @@
  * The model is told all of it; this file checks what a program can check.
  */
 
-import { aestheticOfHashtag, hashtagForm } from "./aesthetics";
+import { aestheticOfHashtag, hashtagForm, setWordsOf } from "./aesthetics";
 
 export const HASHTAG_LIMIT = 5;
 export const MERCARI_HASHTAGS = 3;
@@ -91,9 +89,41 @@ const SHADES =
 const isColor = (w: string) =>
   COLORS.has(w) || SHADES.some((s) => w.startsWith(s) && COLORS.has(w.slice(s.length)));
 
+// Jewellery details (the seller, 12 Dec 2026), in her order: a real stone
+// buyers search for, then the motif as one word, then a form people type as
+// one word. Never cz or zirconia, never a metal word (sterlingsilver, 925,
+// silver, gold: millions of listings, hers would drown), never a size, never
+// a glued compound nobody types ("pavering", "charmbracelet").
+const STONES = new Set(
+  "pearl pearls turquoise opal amethyst garnet jade onyx coral amber moonstone labradorite lapis lapislazuli malachite topaz citrine peridot aquamarine emerald ruby sapphire diamond diamonds quartz rosequartz agate jasper carnelian tanzanite tourmaline moissanite abalone motherofpearl marcasite tigerseye cameo".split(
+    " ",
+  ),
+);
+const MOTIFS = new Set(
+  "heart snake star moon sun cross butterfly flower bee horseshoe anchor infinity evileye hamsa skull bow cherry leaf dragonfly owl cat dog bird feather key lock crown clover shell starfish dolphin elephant turtle angel dragon spider frog mushroom daisy rose tree celestial".split(
+    " ",
+  ),
+);
+const FORMS = new Set("choker hoops locket anklet cuff signet brooch bangle lariat".split(" "));
+
+const isDetailWord = (w: string) =>
+  STONES.has(w) || MOTIFS.has(w) || FORMS.has(w) || PATTERNS.has(w) || VALUABLE.has(w) || isColor(w);
+
 // Never in a hashtag, whatever the item (the seller, 12 Dec 2026): no slur,
-// no trademark alone, no made-up "core" on Boho.
-const FORBIDDEN = /gypsy|gipsy|^barbie$|^bohocore$/;
+// no trademark ("barbie" anything but Barbiecore), no made-up "core" on Boho.
+const FORBIDDEN = /gypsy|gipsy|^barbie(?!core$)|^bohocore$/;
+
+/**
+ * Where the one detail stands among the 5 hashtags of jewellery and of
+ * everything that is not clothing — the other places are aesthetics. One
+ * number each, easy to change. Both 3rd, so Poshmark and Mercari show it
+ * too (the seller, 12 Dec 2026).
+ */
+export const JEWELRY_DETAIL_PLACE = 3;
+export const OTHER_DETAIL_PLACE = 3;
+
+/** Which of her three layouts (12 Dec 2026). */
+export type TagKind = "clothing" | "jewelry" | "other";
 
 export interface HashtagFacts {
   evidence?: TagEvidence;
@@ -101,27 +131,42 @@ export interface HashtagFacts {
   aesthetics?: string[];
   /** Never in a hashtag. */
   brand?: string;
+  /** Clothing and shoes, jewellery, or anything else. */
+  kind?: TagKind;
 }
 
-type Kind = "aesthetic" | "season" | "pattern" | "material" | "color";
+type Kind = "aesthetic" | "season" | "setword" | "stone" | "motif" | "form" | "pattern" | "material" | "color";
 
 /**
  * The hashtags in the seller's order, at most 5; the first 3 are what
- * Mercari and Poshmark take. Only aesthetics the photos show, the season, a
- * pattern, a valuable material, or a shade or colour — the details in that
- * order. Never a brand, never an offensive or wrong-form word.
+ * Mercari and Poshmark take (her rules of 12 Dec 2026):
+ * - clothing and shoes: aesthetic, aesthetic, the season (only a seasonal
+ *   piece; otherwise an aesthetic), aesthetic, aesthetic — no details;
+ * - jewellery: aesthetics with one detail in JEWELRY_DETAIL_PLACE — a real
+ *   stone, a motif, a one-word form, in that order;
+ * - everything else: aesthetics with one detail in OTHER_DETAIL_PLACE — a
+ *   pattern, a valuable material, a shade or colour, in that order.
+ * Fewer aesthetics than places: jewellery and the rest fill with details;
+ * then, for all, words from the Vendoo set of an aesthetic already used.
+ * Never a brand, never an offensive or wrong-form word.
  */
 export function cleanHashtags(raw: unknown, facts: HashtagFacts = {}): string[] {
   const evidence = facts.evidence ?? NO_MARK;
-  const allowed = new Set((facts.aesthetics ?? []).map((a) => aestheticOfHashtag(a)).filter(Boolean));
+  const kindOfItem: TagKind = facts.kind ?? "other";
+  const used = (facts.aesthetics ?? []).map((a) => aestheticOfHashtag(a)).filter(Boolean);
+  const allowed = new Set(used);
+  const setWords = new Set(used.flatMap((a) => setWordsOf(a)));
   const brand = hashtagForm(facts.brand ?? "");
-  const found: Record<Kind, string[]> = { aesthetic: [], season: [], pattern: [], material: [], color: [] };
+  const found: Record<Kind, string[]> = {
+    aesthetic: [], season: [], setword: [], stone: [], motif: [], form: [], pattern: [], material: [], color: [],
+  };
   const seen = new Set<string>();
   const seenAesthetic = new Set<string>();
   for (const r of Array.isArray(raw) ? raw : []) {
     let word = hashtagForm(plain(String(r)).replace(/&/g, "and"));
     if (word === "sterling") word = "sterlingsilver";
     if (word === "silver" && !evidence.sterling) word = "silvertone";
+    if (word === "autumn") word = "fall";
     if (!word || FORBIDDEN.test(word)) continue;
     if (brand.length >= 2 && (word === brand || (brand.length >= 4 && word.includes(brand)))) continue;
     let kind: Kind | null = null;
@@ -132,29 +177,53 @@ export function cleanHashtags(raw: unknown, facts: HashtagFacts = {}): string[] 
       seenAesthetic.add(aesthetic);
       kind = "aesthetic";
     } else if (SEASONS[word]) {
-      word = SEASONS[word];
+      // A season by the item itself, and only on clothing and shoes.
+      if (kindOfItem !== "clothing") continue;
       kind = "season";
-    } else if (PATTERNS.has(word)) kind = "pattern";
-    else if (word === "gold" && !evidence.karat) {
-      word = "goldtone";
-      kind = "color";
-    } else if (word === "sterlingsilver" && !evidence.sterling) {
-      word = "silvertone";
-      kind = "color";
-    } else if (word === "leather") {
-      if (!evidence.genuineLeather) continue;
-      kind = "material";
-    } else if (VALUABLE.has(word)) kind = "material";
-    else if (isColor(word)) kind = "color";
+    } else if (kindOfItem === "jewelry") {
+      if (STONES.has(word)) kind = "stone";
+      else if (MOTIFS.has(word)) kind = "motif";
+      else if (FORMS.has(word)) kind = "form";
+    } else if (kindOfItem === "other") {
+      if (PATTERNS.has(word)) kind = "pattern";
+      else if (word === "gold" && !evidence.karat) {
+        word = "goldtone";
+        kind = "color";
+      } else if (word === "sterlingsilver" && !evidence.sterling) {
+        word = "silvertone";
+        kind = "color";
+      } else if (word === "leather") {
+        if (evidence.genuineLeather) kind = "material";
+      } else if (VALUABLE.has(word)) kind = "material";
+      else if (isColor(word)) kind = "color";
+    }
+    // A word from the Vendoo set of an aesthetic already used — never a
+    // detail in disguise (a colour, a pattern, a material or a stone).
+    if (!kind && setWords.has(word) && !isDetailWord(word)) kind = "setword";
     if (!kind || seen.has(word)) continue;
     seen.add(word);
     found[kind].push(`#${word}`);
   }
   const aesthetics = [...found.aesthetic];
-  const details = [...found.pattern, ...found.material, ...found.color];
-  const head = aesthetics.splice(0, 2);
-  while (head.length < 2 && details.length) head.push(details.shift()!);
-  return [...head, ...found.season.slice(0, 1), ...aesthetics, ...details].slice(0, HASHTAG_LIMIT);
+  if (kindOfItem === "clothing") {
+    const pool = [...aesthetics, ...found.setword];
+    const head = pool.splice(0, 2);
+    return [...head, ...found.season.slice(0, 1), ...pool].slice(0, HASHTAG_LIMIT);
+  }
+  const details =
+    kindOfItem === "jewelry"
+      ? [...found.stone, ...found.motif, ...found.form]
+      : [...found.pattern, ...found.material, ...found.color];
+  const place = kindOfItem === "jewelry" ? JEWELRY_DETAIL_PLACE : OTHER_DETAIL_PLACE;
+  const sets = [...found.setword];
+  const out: string[] = [];
+  for (let i = 1; i <= HASHTAG_LIMIT; i++) {
+    const next =
+      (i === place && details.shift()) || aesthetics.shift() || details.shift() || sets.shift();
+    if (!next) break;
+    out.push(next);
+  }
+  return out;
 }
 
 // -------------------------------------------------------------- Etsy tags
