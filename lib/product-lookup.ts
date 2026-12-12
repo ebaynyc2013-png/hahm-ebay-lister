@@ -104,6 +104,8 @@ DECIDE THE MATCH — be strict:
 - "not_found": nothing close.
 Never fill a fact from your own memory, only from the page you found. Never guess.
 
+LINKS: copy every "url" exactly as a search result gave it — the address of the page you read. Never build, guess, shorten or change an address, and never write one from memory: a made-up address opens a different page or a whole category (the seller, 12 Dec 2026: a Pandora price opened Pandora's rings in general). A page you did not get from a search result gets no link.
+
 PRICES: a price link is the page of ONE item — a listing or a product page — never a search, category, "market" or catalogue page that lists many items (the seller, 29 Nov 2026). List a price ONLY for a listing or page of THIS exact item — the same brand, model or style and colour. A similar item's price is left out. The brand's or store's page you found goes in too, with its price. Give the price as the page shows it, with the currency ("$47").
 
 Return ONLY this JSON (no other words):
@@ -230,4 +232,78 @@ export function lookupFacts(r: ProductLookup): string {
 export function lookupEvidence(r: ProductLookup | undefined): string {
   if (!r || r.status !== "found") return "";
   return [r.model_name, r.material, r.dimensions, r.country, ...(r.other_facts ?? [])].filter(Boolean).join("\n");
+}
+
+/** One address as the search saw it: no www, no query or hash, no closing slash, any protocol. */
+export function urlKey(url: string): string {
+  try {
+    const u = new URL(url);
+    const host = u.hostname.replace(/^www\./, "").toLowerCase();
+    return `${host}${u.pathname.replace(/\/+$/, "").toLowerCase()}`;
+  } catch {
+    return "";
+  }
+}
+
+/**
+ * Every address the web search actually returned — its results and the pages
+ * its answer cites. A link the model wrote that is not among them was made up
+ * (12 Dec 2026: "pandora.net/en-us/products/rings/silver/190986cz" was built
+ * by the model and opened Pandora's whole rings section).
+ */
+export function searchedUrls(content: unknown[]): Map<string, string> {
+  const out = new Map<string, string>();
+  const add = (u: unknown) => {
+    const url = String(u ?? "");
+    const k = /^https?:\/\//.test(url) ? urlKey(url) : "";
+    if (k && !out.has(k)) out.set(k, url);
+  };
+  for (const b of content as { type?: string; content?: unknown; citations?: unknown }[]) {
+    if (b?.type === "web_search_tool_result" && Array.isArray(b.content))
+      for (const r of b.content as { url?: string }[]) add(r?.url);
+    if (Array.isArray(b?.citations)) for (const c of b.citations as { url?: string }[]) add(c?.url);
+  }
+  return out;
+}
+
+/** The item's number or name at the end of an address ("190986cz"), to find its real page. */
+function lastPart(url: string): string {
+  try {
+    const parts = new URL(url).pathname.split("/").filter(Boolean);
+    return (parts[parts.length - 1] ?? "").replace(/\.html?$/i, "").toLowerCase();
+  } catch {
+    return "";
+  }
+}
+
+/**
+ * Keeps only links the search returned. A source page with a made-up address
+ * takes the real result on the same site that carries the same item number;
+ * with none, its facts go too — nothing shows they came from a page.
+ */
+export function keepSearchedOnly(lookup: ProductLookup, seen: Map<string, string>): ProductLookup {
+  const ok = (url: string) => seen.has(urlKey(url));
+  const real = (url: string) => (ok(url) ? seen.get(urlKey(url)) ?? url : url);
+  lookup.prices = (lookup.prices ?? []).filter((p) => ok(p.url)).map((p) => ({ ...p, url: real(p.url) }));
+  lookup.similar = (lookup.similar ?? []).filter((x) => ok(x.url));
+  lookup.resale = (lookup.resale ?? []).filter((x) => ok(x.url));
+  if (lookup.source && !ok(lookup.source.url)) {
+    const host = hostOf(lookup.source.url).split(".").slice(-2).join(".");
+    const id = lastPart(lookup.source.url);
+    const match =
+      id.length >= 4
+        ? [...seen.values()].find((u) => hostOf(u).endsWith(host) && u.toLowerCase().includes(id))
+        : undefined;
+    if (match) {
+      const was = lookup.source.url;
+      lookup.source = { ...lookup.source, url: match };
+      lookup.prices = (lookup.prices ?? []).map((p) => (p.url === was ? { ...p, url: match } : p));
+    } else {
+      for (const k of ["source", "product_name", "model_name", "official_color", "material", "dimensions", "country", "retail_price", "other_facts"] as const)
+        delete (lookup as unknown as Record<string, unknown>)[k];
+      lookup.status = lookup.similar.length ? "similar" : "not_found";
+      lookup.error = "The search did not return the page the facts were said to come from, so nothing was taken from it.";
+    }
+  }
+  return lookup;
 }

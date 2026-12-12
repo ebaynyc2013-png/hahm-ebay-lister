@@ -40,6 +40,7 @@ import { fitTitle } from "@/lib/title-fit";
 import { vintageFromAnalysis, vintageTitle } from "@/lib/vintage";
 import { excellentWithoutFlaw, tidyConditionNotes } from "@/lib/condition-sync";
 import { ageWordsOut } from "@/lib/age-words";
+import { jewelryTitleRules } from "@/lib/jewelry-title";
 import { fixDetailPlaces } from "@/lib/detail-places";
 import { applyPriceMarkup, priceMarkupPercent } from "@/lib/pricing";
 import type { AnalyzeRequestBody, ListingResult } from "@/lib/types";
@@ -279,6 +280,9 @@ export function finishListing(text: string, ctx: FinishContext): ListingResult {
   // Vintage and Antique only where she said so; no steel stamp as a
   // brand (the seller, 12 Dec 2026) — before the description copies the title.
   ageWordsOut(listing, ctx.sellerNotes);
+  // Jewellery: no second "Silver" or "Gold" beside the metal, no "Clear"
+  // before CZ, "Band" right before "Ring" (the seller, 12 Dec 2026).
+  listing.title = jewelryTitleRules(listing.title, listing);
   // The prompt already puts "Vintage 90s" first; this is the guarantee,
   // without rewriting an era she wrote her own way.
   if (listing.vintage?.source === "note" && !/^vintage\b/i.test(listing.title))

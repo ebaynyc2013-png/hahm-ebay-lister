@@ -6,7 +6,15 @@ import { guardApiRequest, safeErrorResponse } from "@/lib/api-guard";
 import { AnthropicAuthError, anthropicAuthError, getClient, parseModelJson } from "@/lib/anthropic";
 import { collectUsage, currentUsage, measuredMessage } from "@/lib/ai-usage";
 import { toImageBlock, type ImageBlock } from "@/lib/images";
-import { LOOKUP_RULES, checkLookup, lookupMessage, needsLookup, type ProductLookup } from "@/lib/product-lookup";
+import {
+  LOOKUP_RULES,
+  checkLookup,
+  keepSearchedOnly,
+  lookupMessage,
+  needsLookup,
+  searchedUrls,
+  type ProductLookup,
+} from "@/lib/product-lookup";
 import { parseDraftListing, routerImagesSchema } from "@/lib/validation";
 import { deadLinks } from "@/lib/link-check";
 
@@ -50,6 +58,8 @@ async function handle(req: NextRequest) {
     ];
     let resp: Anthropic.Message | null = null;
     let searches = 0;
+    // Everything the search returned, across both turns.
+    const seenBlocks: unknown[] = [];
     // A long search may pause; let it finish once.
     for (let turn = 0; turn < 2; turn++) {
       resp = await measuredMessage(
@@ -64,6 +74,7 @@ async function handle(req: NextRequest) {
         },
         { timeout: 100_000, maxRetries: 0 },
       );
+      seenBlocks.push(...resp.content);
       searches +=
         (resp.usage as { server_tool_use?: { web_search_requests?: number } } | undefined)?.server_tool_use
           ?.web_search_requests ?? 0;
@@ -80,7 +91,9 @@ async function handle(req: NextRequest) {
     } catch {
       raw = null;
     }
-    const lookup = checkLookup(raw, String(listing.brand ?? ""));
+    // Only links the search really returned: a made-up address opens another
+    // page or a whole category (the seller, 12 Dec 2026).
+    const lookup = keepSearchedOnly(checkLookup(raw, String(listing.brand ?? "")), searchedUrls(seenBlocks));
     // Every link is opened before it is shown: a page that is certainly not
     // there is dropped, and a source page that is gone takes its facts with it
     // — nothing could be read from it (the seller, 10 Dec 2026).

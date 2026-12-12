@@ -15,6 +15,7 @@ import { makerSigns } from "@/lib/brand-signs";
 import { DESCRIPTION_LIMIT } from "@/lib/description-format";
 import { withCost } from "@/lib/sku";
 import { confirmVintage } from "@/lib/vintage";
+import { isListPage } from "@/lib/product-lookup";
 import { effectiveMinOffer, typedMinOffer } from "@/lib/offers";
 import { conditionMenuLabel, gradeChange, gradeForEbayCondition, pickEbayCondition } from "@/lib/condition-sync";
 import { requestText } from "@/lib/text-dialog";
@@ -515,7 +516,11 @@ function DraftBody({ group: g, photoById, accountKey, onGroupEdit, onEdit, onRen
                 lk.status === "found" && lk.retail_price && lk.source
                   ? [{ site: lk.source.site, price: lk.retail_price, url: lk.source.url }]
                   : [];
-              const all = [...store, ...(lk.prices ?? []).filter((p) => !store.some((s) => s.url === p.url))];
+              // A page that lists many items is no price of this item, also
+              // on drafts written before that rule (the seller, 12 Dec 2026).
+              const all = [...store, ...(lk.prices ?? []).filter((p) => !store.some((s) => s.url === p.url))].filter(
+                (p) => !isListPage(p.url),
+              );
               if (!all.length) return null;
               return (
                 <span className="hint retail-hint">
@@ -523,7 +528,12 @@ function DraftBody({ group: g, photoById, accountKey, onGroupEdit, onEdit, onRen
                   {all.map((p, i) => (
                     <span key={p.url}>
                       {i ? " · " : ""}
-                      <a href={p.url} target="_blank" rel="noopener noreferrer">
+                      <a
+                        href={p.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        title={"title" in p && p.title ? String(p.title) : undefined}
+                      >
                         {p.site} {p.price} ↗
                       </a>
                     </span>

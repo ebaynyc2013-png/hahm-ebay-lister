@@ -24,9 +24,33 @@ async function status(url: string, method: "HEAD" | "GET", ms: number): Promise<
       signal: AbortSignal.timeout(ms),
       headers: { "user-agent": AGENT, accept: "text/html,*/*" },
     });
+    // Sent somewhere else that is not this item: as good as gone.
+    if (r.redirected && r.url && lostTheItem(url, r.url)) return 404;
     return r.status;
   } catch {
     return null;
+  }
+}
+
+/**
+ * A page whose item is gone often does not say 404: the shop sends the visitor
+ * to its home page, a category or a search instead (the seller, 12 Dec 2026:
+ * a Pandora price link opened Pandora's rings in general). The item's own last
+ * part of the address — its number or name — is then missing from where it
+ * ended up, or it ended up on a list page.
+ */
+export function lostTheItem(from: string, to: string): boolean {
+  try {
+    const a = new URL(from);
+    const b = new URL(to);
+    const path = b.pathname.replace(/\/+$/, "");
+    if (!path) return true;
+    if (/\/(?:search|sch|market|browse|category|categories)(?:\/|$)/i.test(path)) return true;
+    const last = (a.pathname.split("/").filter(Boolean).pop() ?? "").replace(/\.html?$/i, "").toLowerCase();
+    if (last.length < 4) return false;
+    return !decodeURIComponent(b.pathname + b.search).toLowerCase().includes(last);
+  } catch {
+    return false;
   }
 }
 
