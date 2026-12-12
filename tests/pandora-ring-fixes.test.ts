@@ -99,11 +99,14 @@ describe("the seller's jewellery decisions of 29 Nov 2026", () => {
     expect(REVISE_RULES).toContain('(3 mm x 8 mm x 2 mm)');
     expect(lookupFacts({ status: "found", source: { site: "Pandora", title: "t", url: "https://ca.pandora.net/x" }, dimensions: "Height 3 mm" })).toContain("(3 mm x 8 mm x 2 mm)");
   });
-  it("jewellery title order: brand, model, stone colour, stone, style, metal, item, size, aesthetics", () => {
+  // Replaced on 12 Dec 2026 by her Vendoo formula: brand, colour, material,
+  // model, item, details, size, aesthetic; "Clear CZ" keeps its colour word.
+  it("jewellery title order: her Vendoo formula (12 Dec 2026)", () => {
     const p = buildProfiledAnalysisPrompt("auto");
     expect(p).toContain("JEWELLERY TITLE WORD ORDER");
-    expect(p).toContain('Example: "Pandora Radiant Elegance CZ Halo Sterling Silver Band Ring Size EU 56 US 7.5"');
-    expect(p).toContain("clear cubic zirconia, clear crystal and white diamonds take no colour word");
+    expect(p).toContain('Example: "Pandora Clear CZ Sterling Silver Radiant Elegance Ring Size EU 56 US 7.5"');
+    expect(p).toContain('"Band Ring" ONLY for a thin, plain band or a stackable band');
+    expect(p).not.toContain("clear cubic zirconia, clear crystal and white diamonds take no colour word");
   });
   it("stone sizes stay empty: never filled from the piece's measurement, cleared if anything filled them", async () => {
     const { applyMeasuredDimensions, clearStoneSizes } = await import("@/lib/listing-defaults");

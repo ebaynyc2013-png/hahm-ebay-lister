@@ -40,7 +40,7 @@ import { fitTitle } from "@/lib/title-fit";
 import { vintageFromAnalysis, vintageTitle } from "@/lib/vintage";
 import { excellentWithoutFlaw, tidyConditionNotes } from "@/lib/condition-sync";
 import { ageWordsOut } from "@/lib/age-words";
-import { jewelryTitleRules } from "@/lib/jewelry-title";
+import { fillWithAesthetic, jewelryTitleRules } from "@/lib/jewelry-title";
 import { fixDetailPlaces } from "@/lib/detail-places";
 import { applyPriceMarkup, priceMarkupPercent } from "@/lib/pricing";
 import type { AnalyzeRequestBody, ListingResult } from "@/lib/types";
@@ -298,6 +298,8 @@ export function finishListing(text: string, ctx: FinishContext): ListingResult {
   // and the American one beside it — "Size EU 54 US 7", "EU 50 US 40",
   // "EU 104 US 4T" (the seller, 16 Nov 2026).
   listing.title = fitTitle(otherSizeInTitle(ringSizeInTitle(listing.title, listing), listing), 80);
+  // Toward 80 with the aesthetic, for jewellery (the seller, 12 Dec 2026).
+  listing.title = fillWithAesthetic(listing.title, listing);
   const descriptionLines = (listing.description ?? "").trim().split(/\r?\n/);
 const firstContentIndex = descriptionLines.findIndex((line) => line.trim().length > 0);
 if (firstContentIndex >= 0) descriptionLines.splice(firstContentIndex, 1);

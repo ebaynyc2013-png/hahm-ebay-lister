@@ -13,7 +13,7 @@ import { foreignSizeInDescription, foreignSizeInTitle } from "./foreign-size";
 import { ringSizeInDescription, ringSizeInTitle } from "./ring-size";
 import { otherSizeInDescription, otherSizeInTitle } from "./size-conversions";
 import { fitTitle } from "./title-fit";
-import { jewelryTitleRules } from "./jewelry-title";
+import { fillWithAesthetic, jewelryTitleRules } from "./jewelry-title";
 import { shoeSizeInDescription, shoeSizesInTitle } from "./title-shoe-size";
 import type { ListingResult } from "./types";
 
@@ -22,7 +22,7 @@ export function titleWithSizes(title: string, l: ListingResult): string {
   const x = { ...l, title };
   // The seller's jewellery rules hold after a rewrite too (12 Dec 2026).
   const t = foreignSizeInTitle(shoeSizesInTitle(fitTitle(jewelryTitleRules(title, x), 80), x, 80), x, 80);
-  return fitTitle(otherSizeInTitle(ringSizeInTitle(t, x), x), 80);
+  return fillWithAesthetic(fitTitle(otherSizeInTitle(ringSizeInTitle(t, x), x), 80), x);
 }
 
 /** The description's Size line with both sizes; `l.title` is the final title. */

@@ -3,9 +3,11 @@
 // Sterling Silver Halo Ring EU 56 US 7.5 Pave Beaded Band" — "Silver" twice,
 // a colour word for clear CZ, and "Band" not right before "Ring").
 //
-// The prompt (JEWELLERY TITLE WORD ORDER, 29 Nov 2026) already says all of
-// this; this only removes the extra colour words and moves "Band" next to
-// "Ring". It never adds a word of its own. Client-safe.
+// Her title formula is the one she uses in Vendoo (12 Dec 2026): Brand,
+// Colour ("Clear CZ" keeps its "Clear"), Material, Model, Item, Details, Size,
+// Aesthetic — as close to 80 characters as it goes. The prompt says it all;
+// this removes the extra colour word, moves "Band" next to "Ring" and adds the
+// aesthetic the model chose at the end when it fits. Client-safe.
 
 import type { ListingResult } from "./types";
 
@@ -54,14 +56,6 @@ export function withoutExtraMetalColor(title: string, brand = ""): string {
     .trim();
 }
 
-/** Clear cubic zirconia, clear crystal and white diamonds take no colour word. Clear Quartz is a stone's name. */
-export function withoutClearStone(title: string): string {
-  return title
-    .replace(/\bClear\s+(?=(?:CZ|Cubic\s+Zirconia|Crystals?|Diamonds?|Rhinestones?)\b)/gi, "")
-    .replace(/\s{2,}/g, " ")
-    .trim();
-}
-
 /** "Band" always stands right before "Ring": "… Halo Ring … Beaded Band" → "… Halo Band Ring … Beaded". */
 export function bandBeforeRing(title: string, brand = ""): string {
   if (/\bBand\b/i.test(brand)) return title;
@@ -76,11 +70,29 @@ export function bandBeforeRing(title: string, brand = ""): string {
     .trim();
 }
 
-/** All three, for a piece of jewellery only; "Band" only for a ring. */
+/** Both, for a piece of jewellery only; "Band" only for a ring. */
 export function jewelryTitleRules(title: string, l: ListingResult): string {
   if (!isJewelry(l)) return title;
   const brand = String(l.brand ?? "");
-  let t = withoutClearStone(withoutExtraMetalColor(title, brand));
+  let t = withoutExtraMetalColor(title, brand);
   if (isRing(l)) t = bandBeforeRing(t, brand);
   return t;
+}
+
+// Never an aesthetic in her titles (her Vendoo rule).
+const NOT_AN_AESTHETIC = /^(?:professional|casual|classic|formal|party|barbie|gypsy)$/i;
+
+/**
+ * As close to 80 as it goes (the seller, 12 Dec 2026: "ты должна стремиться к
+ * 80"): a jewellery title under 75 characters without an aesthetic at its end
+ * takes the first aesthetic the model chose for it that still fits. Last step,
+ * after both sizes are in.
+ */
+export function fillWithAesthetic(title: string, l: ListingResult, limit = 80): string {
+  if (!isJewelry(l) || title.length >= 75) return title;
+  const names = (l.aesthetics ?? []).map((a) => String(a ?? "").trim()).filter((a) => a && !NOT_AN_AESTHETIC.test(a));
+  const low = title.toLowerCase();
+  if (names.some((n) => low.includes(n.toLowerCase()))) return title;
+  const fit = names.find((n) => title.length + 1 + n.length <= limit);
+  return fit ? `${title} ${fit}` : title;
 }

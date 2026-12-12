@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bandBeforeRing, jewelryTitleRules, withoutClearStone, withoutExtraMetalColor } from "@/lib/jewelry-title";
+import { bandBeforeRing, fillWithAesthetic, jewelryTitleRules, withoutExtraMetalColor } from "@/lib/jewelry-title";
 import { keepSearchedOnly, searchedUrls, urlKey, type ProductLookup } from "@/lib/product-lookup";
 import { lostTheItem } from "@/lib/link-check";
 import type { ListingResult } from "@/lib/types";
@@ -10,7 +10,7 @@ describe("jewellery title rules (12 Dec 2026)", () => {
   it("fixes the Pandora test title", () => {
     expect(
       jewelryTitleRules("Pandora Silver Clear CZ Sterling Silver Halo Ring EU 56 US 7.5 Pave Beaded Band", ring),
-    ).toBe("Pandora CZ Sterling Silver Halo Band Ring EU 56 US 7.5 Pave Beaded");
+    ).toBe("Pandora Clear CZ Sterling Silver Halo Band Ring EU 56 US 7.5 Pave Beaded");
   });
   it("keeps the metal and drops only the lone colour word", () => {
     expect(withoutExtraMetalColor("Gold Blue Topaz 14K Yellow Gold Ring")).toBe("Blue Topaz 14K Yellow Gold Ring");
@@ -19,8 +19,24 @@ describe("jewellery title rules (12 Dec 2026)", () => {
       "Silver Jeans Co. Denim Sterling Silver",
     );
   });
-  it("keeps Clear Quartz, drops Clear before CZ", () => {
-    expect(withoutClearStone("Clear Quartz Clear CZ Ring")).toBe("Clear Quartz CZ Ring");
+  it("her Vendoo formula keeps Clear before CZ and leaves her example as it is", () => {
+    const t = "Pandora Clear CZ Sterling Silver Radiant Elegance Ring Size EU 56 US 7.5";
+    expect(jewelryTitleRules(t, ring)).toBe(t);
+  });
+  it("fills toward 80 with the aesthetic that fits", () => {
+    const l = { ...ring, aesthetics: ["Quiet Luxury", "Old Money"] } as ListingResult;
+    expect(fillWithAesthetic("Pandora Clear CZ Sterling Silver Radiant Elegance Ring Size 56 US 7.5", l)).toBe(
+      "Pandora Clear CZ Sterling Silver Radiant Elegance Ring Size 56 US 7.5 Old Money",
+    );
+    // No aesthetic fits within 80: the title stays as it is.
+    expect(fillWithAesthetic("Pandora Clear CZ Sterling Silver Radiant Elegance Ring Size EU 56 US 7.5", l)).toBe(
+      "Pandora Clear CZ Sterling Silver Radiant Elegance Ring Size EU 56 US 7.5",
+    );
+    // Never Classic or Party; clothing is left to the model.
+    expect(fillWithAesthetic("Tiffany Sterling Silver Heart Tag Necklace 18in", { ...l, aesthetics: ["Classic"] })).toBe(
+      "Tiffany Sterling Silver Heart Tag Necklace 18in",
+    );
+    expect(fillWithAesthetic("Gap Blue Shirt", { item_type: "Shirt", aesthetics: ["Preppy"] } as ListingResult)).toBe("Gap Blue Shirt");
   });
   it("puts Band right before Ring", () => {
     expect(bandBeforeRing("Tiffany Band Sterling Silver Ring Size 7")).toBe("Tiffany Sterling Silver Band Ring Size 7");

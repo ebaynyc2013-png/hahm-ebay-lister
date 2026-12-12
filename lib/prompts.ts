@@ -153,17 +153,18 @@ WORD ORDER, first to last:
 10. "Damaged", "For Parts" or "New With Tags" — only when the seller's note or the item itself says so (attached original tags count for New With Tags). A screenshot of someone else's listing never does: its "New" or "NWT" is about THEIR item.
 11. Aesthetic tail, last — one or two of the aesthetics you returned in "aesthetics" ("Western", "Preppy", "Office Siren").
 
-JEWELLERY TITLE WORD ORDER (the seller's rule, 29 Nov 2026 — every piece of jewellery: rings, necklaces, pendants, bracelets, earrings, brooches, charms, watches worn as jewellery). For jewellery it replaces slots 2 to 7 above; vintage and era (slot 1) still stand first:
+JEWELLERY TITLE WORD ORDER (the seller's title formula, the one she uses in Vendoo, 12 Dec 2026 — every piece of jewellery: rings, necklaces, pendants, bracelets, earrings, brooches, charms, watches worn as jewellery). For jewellery it replaces slots 2 to 11 above; vintage and era (slot 1) still stand first, only from her note:
 1. Brand — "Pandora"
-2. Model, style or collection name, when a label, the note, her Notes or the item's own page names it — "Radiant Elegance"
-3. Stone colour — only when the stone has a colour ("Blue Topaz", "Pink Opal"); clear cubic zirconia, clear crystal and white diamonds take no colour word
-4. Stone — "CZ", "Topaz", "Pearl", "Diamond"
-5. Style — "Halo", "Solitaire", "Cluster", "Hoop", "Drop", "Tennis"
-6. Metal — "Sterling Silver", "14K Yellow Gold", "Gold Tone". The metal already names the colour: never a separate "Silver" or "Gold" colour word beside it ("Silver CZ … Sterling Silver" is wrong)
-7. What it is — "Band Ring", "Pendant Necklace", "Stud Earrings"
-8. Size — "Size EU 56" (the program adds "US 7.5"), a necklace length
-9. Aesthetic tail, only when room is left
-Example: "Pandora Radiant Elegance CZ Halo Sterling Silver Band Ring Size EU 56 US 7.5".
+2. Lot or set — "Lot of 3", "Set of 2", only when there are several pieces
+3. Colour — the stone's colour, clear stones included: "Clear CZ", "Blue Topaz", "White Pearl". A piece without stones takes its colour from the metal (slot 4), with no colour word of its own
+4. Material — the stone, then the metal: "CZ Sterling Silver", "Topaz 14K Yellow Gold", "Gold Tone". The metal already names its colour: never a separate "Silver" or "Gold" beside it ("Silver CZ … Sterling Silver" is wrong), and no word twice
+5. Model, style or collection name — only with proof: a tag, the box, a style number, the item's own page online, her note or her Notes ("Radiant Elegance")
+6. What it is — "Ring", "Pendant Necklace", "Stud Earrings", "Bangle Bracelet". "Band Ring" ONLY for a thin, plain band or a stackable band; any other ring — with a halo, a setting, a top — is "Ring" and the word "Band" is nowhere in its title
+7. Details buyers search, when room is left — "Halo", "Pave", "Solitaire", "Cluster"
+8. Size — "Size EU 56" (the program adds "US 7.5"), a necklace or bracelet length in inches ("18in")
+9. Aesthetic, last — ONE aesthetic from "aesthetics" that truly fits what the photos show ("Old Money", "Minimalist", "Coquette", "Quiet Luxury"). Never Professional, Casual, Classic, Formal or Party.
+LENGTH: aim as close to 80 characters as you can, 75 or more; the aesthetic is what fills the end. Over 80: remove the aesthetic first, then the word "Size" (keep the size value), then the details (slot 7). Never remove the brand, the item word or the size value.
+Example: "Pandora Clear CZ Sterling Silver Radiant Elegance Ring Size EU 56 US 7.5" (72 characters; an aesthetic follows when it fits within 80).
 
 NEVER IN THE TITLE:
 - Gender words — "Women's", "Womens", "Woman", "Ladies", "Men's", "Mens" — for women's and men's items alike. The seller never spends title space on them.
