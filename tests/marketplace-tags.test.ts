@@ -101,6 +101,8 @@ describe("hashtags: her rules of 12 Dec 2026", () => {
       "#preppy",
       "#oldmoney",
       "#coquette",
+      "#preppystyle",
+      "#ivyleague",
     ]);
   });
 
@@ -109,6 +111,8 @@ describe("hashtags: her rules of 12 Dec 2026", () => {
       "#barbiecore",
       "#dollcore",
       "#summer",
+      "#livingdoll",
+      "#bubblegum",
     ]);
   });
 
@@ -134,6 +138,8 @@ describe("hashtags: her rules of 12 Dec 2026", () => {
       "#coquette",
       "#preppy",
       "#dollette",
+      "#angelcore",
+      "#dollcore",
     ]);
   });
 
@@ -142,7 +148,7 @@ describe("hashtags: her rules of 12 Dec 2026", () => {
       cleanHashtags(["#cottagecore", "#mobwife", "#bohocore", "#boho", "#barbie", "#barbiedoll", "#gypsy", "#mobwifeaesthetic"], {
         aesthetics: ["Bohemian", "Cottagecore"],
       }),
-    ).toEqual(["#cottagecore", "#boho"]);
+    ).toEqual(["#cottagecore", "#boho", "#bohemianstyle", "#hippie", "#bohofashion"]);
   });
 
   it("never a brand, what the item is, a size, or a material that is not valuable", () => {
@@ -201,5 +207,27 @@ describe("reading the listing", () => {
         "Barbiecore — again",
       ]),
     ).toEqual(["Barbiecore", "Retro Glam", "Y2K Style"]);
+  });
+});
+
+describe("12 Dec 2026 evening: five hashtags and clothing fabrics", () => {
+  it("tops up to five from the Vendoo sets of the aesthetics used", () => {
+    expect(
+      cleanHashtags(["#athleisure", "#sportswear", "#activewear"], {
+        aesthetics: ["Athleisure", "Sportswear"],
+        brand: "Reebok",
+        kind: "clothing",
+      }),
+    ).toEqual(["#athleisure", "#sportswear", "#activewear", "#loungewear", "#yoga"]);
+  });
+  it("clothing Etsy tags name only wool, cashmere or cotton", () => {
+    expect(
+      cleanEtsyTags(["polyester tank top", "wool blend coat", "cotton tee", "silk blouse", "red tank top"], undefined, {
+        kind: "clothing",
+      }),
+    ).toEqual(["wool blend coat", "cotton tee", "red tank top"]);
+  });
+  it("other items keep their materials", () => {
+    expect(cleanEtsyTags(["silk scarf print"], undefined, { kind: "other" })).toEqual(["silk scarf print"]);
   });
 });

@@ -208,7 +208,7 @@ export function cleanHashtags(raw: unknown, facts: HashtagFacts = {}): string[] 
   if (kindOfItem === "clothing") {
     const pool = [...aesthetics, ...found.setword];
     const head = pool.splice(0, 2);
-    return [...head, ...found.season.slice(0, 1), ...pool].slice(0, HASHTAG_LIMIT);
+    return topUp([...head, ...found.season.slice(0, 1), ...pool].slice(0, HASHTAG_LIMIT), used);
   }
   const details =
     kindOfItem === "jewelry"
@@ -222,6 +222,23 @@ export function cleanHashtags(raw: unknown, facts: HashtagFacts = {}): string[] 
       (i === place && details.shift()) || aesthetics.shift() || details.shift() || sets.shift();
     if (!next) break;
     out.push(next);
+  }
+  return topUp(out, used);
+}
+
+/**
+ * Fewer than five: the program itself adds words from the Vendoo sets of the
+ * aesthetics already used, in their order — never a detail, a season or a
+ * word already there (the seller, 12 Dec 2026: Depop takes five).
+ */
+function topUp(tags: string[], used: string[]): string[] {
+  const out = [...tags];
+  const have = new Set(out.map((t) => t.slice(1)));
+  for (const word of used.flatMap((a) => setWordsOf(a))) {
+    if (out.length >= HASHTAG_LIMIT) break;
+    if (have.has(word) || isDetailWord(word) || SEASONS[word]) continue;
+    have.add(word);
+    out.push(`#${word}`);
   }
   return out;
 }
@@ -241,7 +258,14 @@ const sameTagKey = (tag: string) =>
 export interface EtsyFacts {
   /** New with or without tags: only then may a tag say "gift". */
   isNew?: boolean;
+  /** Clothing, shoes, hats, scarves and gloves: only some fabrics may be named. */
+  kind?: TagKind;
 }
+
+// Clothing names a fabric only when it is wool, cashmere or cotton (a blend
+// of them too) — never polyester or any other (the seller, 12 Dec 2026).
+const OTHER_FABRIC =
+  /\b(?:poly(?:ester)?|nylon|spandex|elastane|lycra|rayon|viscose|acrylic|modal|lyocell|tencel|polyamide|acetate|linen|silk|microfiber|microfibre)\b/;
 
 /**
  * Tags Etsy accepts as they are, kept to her rules: at most 20 characters;
@@ -272,6 +296,7 @@ export function cleanEtsyTags(raw: unknown, evidence: TagEvidence = NO_MARK, fac
         .replace(/\b(silver|gold) tone tone\b/g, "$1 tone");
     if (!tag || tag.length > ETSY_TAG_MAX_CHARS) continue;
     if (/\bgifts?\b/.test(tag) && !facts.isNew) continue;
+    if (facts.kind === "clothing" && OTHER_FABRIC.test(tag)) continue;
     // An aesthetic alone is no tag: it goes inside a phrase.
     if (aestheticOfHashtag(tag)) continue;
     const key = sameTagKey(tag);

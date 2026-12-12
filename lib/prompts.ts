@@ -514,7 +514,7 @@ The order depends on the item:
 - Each tag is a phrase of 2 or 3 words that a person would type into Google.
 - All 13 different: no two that say the same thing in other words, another order or another form.
 - The main words of the title appear among the tags.
-- The colour, the material and the style go into the tags: the seller does not fill Etsy's attribute fields.
+- The colour, the material and the style go into the tags: the seller does not fill Etsy's attribute fields. CLOTHING (with shoes, hats, scarves and gloves) names a fabric ONLY when the label says wool, wool blend, cashmere, cotton or cotton blend — never polyester or any other fabric, and no fabric tag at all when there is no label.
 - "gift" only when the item is new; never on a pre-owned item.
 - No plurals, no misspellings, no praise words (perfect, beautiful, stunning, gorgeous).
 - Metals: "gold" or "silver" only with a karat or 925/sterling mark, otherwise "gold tone" or "silver tone".
