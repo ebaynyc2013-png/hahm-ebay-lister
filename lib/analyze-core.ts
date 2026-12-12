@@ -280,13 +280,14 @@ export function finishListing(text: string, ctx: FinishContext): ListingResult {
   // Vintage and Antique only where she said so; no steel stamp as a
   // brand (the seller, 12 Dec 2026) — before the description copies the title.
   ageWordsOut(listing, ctx.sellerNotes);
-  // Her title formula for every category (the seller, 12 Dec 2026): her
-  // colour words, no seller markers or symbols, each word once, and no
-  // aesthetic on anything that is not fashion.
-  listing.title = titleFormula(listing.title, listing);
   // Jewellery: no second "Silver" or "Gold" beside the metal, no "Clear"
   // before CZ, "Band" right before "Ring" (the seller, 12 Dec 2026).
   listing.title = jewelryTitleRules(listing.title, listing);
+  // Her title formula for every category (the seller, 12 Dec 2026), after
+  // the jewellery rules so "Sterling Silver" keeps its "Silver": her colour
+  // words, no seller markers or symbols, each word once, and no aesthetic on
+  // anything that is not fashion.
+  listing.title = titleFormula(listing.title, listing);
   // The prompt already puts "Vintage 90s" first; this is the guarantee,
   // without rewriting an era she wrote her own way.
   if (listing.vintage?.source === "note" && !/^vintage\b/i.test(listing.title))

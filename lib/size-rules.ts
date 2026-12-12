@@ -21,7 +21,7 @@ import type { ListingResult } from "./types";
 export function titleWithSizes(title: string, l: ListingResult): string {
   const x = { ...l, title };
   // The seller's title formula and jewellery rules hold after a rewrite too (12 Dec 2026).
-  const t = foreignSizeInTitle(shoeSizesInTitle(fitByFormula(jewelryTitleRules(titleFormula(title, x), x), x, 80), x, 80), x, 80);
+  const t = foreignSizeInTitle(shoeSizesInTitle(fitByFormula(titleFormula(jewelryTitleRules(title, x), x), x, 80), x, 80), x, 80);
   return fillWithAesthetic(fitByFormula(otherSizeInTitle(ringSizeInTitle(t, x), x), x, 80), x);
 }
 

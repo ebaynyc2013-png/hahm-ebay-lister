@@ -57,18 +57,16 @@ export function withoutExtraMetalColor(title: string, brand = ""): string {
     .trim();
 }
 
-/** "Band" always stands right before "Ring": "… Halo Ring … Beaded Band" → "… Halo Band Ring … Beaded". */
+/**
+ * "Band" only in "Band Ring" (the seller, 12 Dec 2026: a Pandora halo ring is
+ * not a band — "Band Ring" is only for a thin, plain or stackable band). The
+ * program cannot see which ring it is, so it never adds "Band": a "Band Ring"
+ * the writer chose stays, and any other "Band" goes.
+ */
 export function bandBeforeRing(title: string, brand = ""): string {
   if (/\bBand\b/i.test(brand)) return title;
   if (!/\bRing\b/i.test(title) || !/\bBand\b/i.test(title)) return title;
-  // Already in place: only a second, stray "Band" goes.
-  if (/\bBand\s+Ring\b/i.test(title))
-    return title.replace(/\bBand\b(?!\s+Ring\b)/gi, " ").replace(/\s{2,}/g, " ").trim();
-  return title
-    .replace(/\bBand\b/gi, " ")
-    .replace(/\bRing\b/i, "Band Ring")
-    .replace(/\s{2,}/g, " ")
-    .trim();
+  return title.replace(/\bBand\b(?!\s+Ring\b)/gi, " ").replace(/\s{2,}/g, " ").trim();
 }
 
 /** Both, for a piece of jewellery only; "Band" only for a ring. */

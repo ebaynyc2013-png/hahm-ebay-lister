@@ -8,6 +8,7 @@
 //           grouped Required / Recommended / Optional; empty required = amber,
 //           other empty = green.
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { descriptionWithTitle } from "@/lib/title-line";
 import { queuedSince } from "@/lib/write-queue";
 import { applyChosenBrand, brandNeedsConfirmation, photoNumberOfMark } from "@/lib/maker-marks";
 import { imageFromDataUrl, rememberBrandMark } from "@/lib/brand-memory";
@@ -360,7 +361,11 @@ function DraftBody({ group: g, photoById, accountKey, onGroupEdit, onEdit, onRen
             className="df-title"
             rows={2}
             value={l.title}
-            onChange={(e) => onEdit(g.id, { title: e.target.value.replace(/\n/g, " ") })}
+            onChange={(e) => {
+              // The description's first line is the title: it follows (12 Dec 2026).
+              const title = e.target.value.replace(/\n/g, " ");
+              onEdit(g.id, { title, description: descriptionWithTitle(l.description ?? "", l.title, title) });
+            }}
           />
           {/* Her words stay as she wrote them; she shortens (21 Nov 2026). */}
           {l.title.length > TITLE_LIMIT && (

@@ -10,6 +10,7 @@ import { draftIssues } from "@/lib/client-review";
 import { useMemo, useState } from "react";
 import { SIZE_REQUIRED_CATEGORIES } from "@/lib/categories";
 import { DESCRIPTION_LIMIT } from "@/lib/description-format";
+import { descriptionWithTitle } from "@/lib/title-line";
 import { withCost } from "@/lib/sku";
 import { confirmVintage, unconfirmVintage, vintageLead } from "@/lib/vintage";
 import { effectiveMinOffer, typedMinOffer } from "@/lib/offers";
@@ -189,7 +190,13 @@ export function ListingCard({
               type="text"
               className="title-input"
               value={listing.title}
-              onChange={(e) => onEdit(group.id, { title: e.target.value })}
+              onChange={(e) =>
+                // The description's first line is the title: it follows (12 Dec 2026).
+                onEdit(group.id, {
+                  title: e.target.value,
+                  description: descriptionWithTitle(listing.description ?? "", listing.title, e.target.value),
+                })
+              }
             />
             <div className="copy-row">
               <CopyButton text={listing.title} label="title" />

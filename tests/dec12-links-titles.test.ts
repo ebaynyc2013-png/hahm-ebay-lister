@@ -10,7 +10,8 @@ describe("jewellery title rules (12 Dec 2026)", () => {
   it("fixes the Pandora test title", () => {
     expect(
       jewelryTitleRules("Pandora Silver Clear CZ Sterling Silver Halo Ring EU 56 US 7.5 Pave Beaded Band", ring),
-    ).toBe("Pandora Clear CZ Sterling Silver Halo Band Ring EU 56 US 7.5 Pave Beaded");
+    // A halo ring is not a band (her word, 12 Dec 2026 13:47): the Band goes.
+    ).toBe("Pandora Clear CZ Sterling Silver Halo Ring EU 56 US 7.5 Pave Beaded");
   });
   it("keeps the metal and drops only the lone colour word", () => {
     expect(withoutExtraMetalColor("Gold Blue Topaz 14K Yellow Gold Ring")).toBe("Blue Topaz 14K Yellow Gold Ring");
@@ -39,8 +40,8 @@ describe("jewellery title rules (12 Dec 2026)", () => {
     // Clothing takes it too now (her formula for every category, 12 Dec 2026).
     expect(fillWithAesthetic("Gap Blue Shirt", { item_type: "Shirt", aesthetics: ["Preppy"] } as ListingResult)).toBe("Gap Blue Shirt Preppy");
   });
-  it("puts Band right before Ring", () => {
-    expect(bandBeforeRing("Tiffany Band Sterling Silver Ring Size 7")).toBe("Tiffany Sterling Silver Band Ring Size 7");
+  it("keeps Band only in Band Ring, never adds it", () => {
+    expect(bandBeforeRing("Tiffany Band Sterling Silver Ring Size 7")).toBe("Tiffany Sterling Silver Ring Size 7");
     expect(bandBeforeRing("Pandora Band Ring Beaded Band")).toBe("Pandora Band Ring Beaded");
     expect(bandBeforeRing("Pandora Halo Ring")).toBe("Pandora Halo Ring");
   });
