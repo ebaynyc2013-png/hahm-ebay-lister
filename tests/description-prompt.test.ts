@@ -39,11 +39,15 @@ describe("the model is told the description rules of 27 Oct 2026", () => {
     expect(m![2]).not.toMatch(/made in/i);
   });
 
-  it("asks for hashtags and 13 Etsy tags, outside the description", () => {
-    expect(prompt).toContain('"hashtags": exactly 5 hashtags for Depop, Mercari and Poshmark, in THIS ORDER');
-    expect(prompt).toContain("1st and 2nd — WHAT THE ITEM IS");
-    expect(prompt).toContain("3rd, 4th and 5th — AESTHETICS");
-    expect(prompt).toContain("never #goldnecklace");
+  it("asks for hashtags and 13 Etsy tags by her rules of 12 Dec 2026, outside the description", () => {
+    expect(prompt).toContain('"hashtags": 5 hashtags on one line shared by Depop, Poshmark and Mercari');
+    expect(prompt).toContain("1st and 2nd: aesthetics");
+    expect(prompt).toContain("3rd: the season — ONLY for clothing and shoes");
+    expect(prompt).toContain("Valuable materials are a closed list");
+    expect(prompt).toContain("5 tags carry an aesthetic and 8 carry details");
+    // The old rules are gone, not kept beside the new ones.
+    expect(prompt).not.toContain("WHAT THE ITEM IS: its full name");
+    expect(prompt).not.toContain("3rd, 4th and 5th — AESTHETICS");
     expect(prompt).toContain('"etsy_tags": exactly 13 Etsy tags');
     expect(prompt).toContain("NEVER part of the description");
     const keys = Object.keys(AI_LISTING_SCHEMA.properties);

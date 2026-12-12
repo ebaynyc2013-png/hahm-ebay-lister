@@ -113,10 +113,11 @@ describe("what the analysis model is shown", () => {
     expect(prompt).toContain("Mid-Century Modern: home and objects");
   });
 
-  it("says to judge by the cues and to find three honest ones (seller, 28 Oct 2026)", () => {
+  it("says to judge by the cues, each with a visible reason (seller, 12 Dec 2026)", () => {
     expect(prompt).toContain("Judge by the cues");
-    expect(prompt).toContain("Return THREE whenever three honestly fit");
-    expect(prompt).toContain("Fewer than three only when no more honestly fit");
+    expect(prompt).toContain('then " — ", then what in the photos shows it');
+    expect(prompt).toContain("No visible reason, no aesthetic");
+    expect(prompt).not.toContain("Return THREE whenever three honestly fit");
     // Her correction: Y2K is low-rise.
     expect(prompt).toContain("Y2K is LOW-rise — never for high-rise or high-waisted pieces");
   });
