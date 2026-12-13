@@ -291,7 +291,7 @@ DESCRIPTION
 
 The description is written in the SELLER'S OWN VOICE: one warm opening sentence, then plain facts. Write like her — a reseller talking to a buyer in simple everyday words — never like a catalogue. Do NOT pile up descriptive adjectives ("sculptural, hammered, soft wavy finish that catches the light"): the seller rejected exactly that. Say what a buyer needs, simply.
 
-LENGTH: the whole description — the title line, every section, every space and line break — must be AT MOST 1000 CHARACTERS, and should come close to it: aim for 950–1000. Reach it with true facts and the seller's warm sentence, never with filler. If the facts run out sooner, a shorter description is fine. The sites the seller lists on take up to 1000 characters (her rule, 15 Nov 2026).
+LENGTH: the whole description — the title line, every section, every space and line break — must be AT MOST 920 CHARACTERS, and should come close to it: aim for 870–920. The program adds one last line of its own after it — the 5 hashtags — and the whole must stay within 1000 (the seller, 12 Dec 2026), so never go past 920. Reach it with true facts and the seller's warm sentence, never with filler. If the facts run out sooner, a shorter description is fine. The sites the seller lists on take up to 1000 characters (her rule, 15 Nov 2026).
 
 The description must NOT be one continuous paragraph. Use short labeled sections with exactly one blank line between every section. Inside a section write on one line — no line breaks — except the measurement lines, which stand together, one measurement per line.
 
@@ -344,9 +344,9 @@ BEFORE YOU RETURN THE DESCRIPTION, CHECK IT SECTION BY SECTION, and fix it if an
 2. Are the sections exactly in SECTION ORDER above, each at most once — with no Occasion, Design, Closure, Fit, Type or Keywords section?
 3. Does Condition open with the exact condition, followed by exactly three more sentences (up to five for Fair, As is, For parts or heavy damage)?
 4. Is every fact true of THIS item — from the photos, the seller's note, her Notes or the item's own page online?
-5. Is it at most 1000 characters, and as close to 1000 as the true facts allow?
+5. Is it at most 920 characters (the program adds the hashtag line after it), and as close to 920 as the true facts allow?
 
-NEVER write a Keywords section, a list of search words, or hashtags in the description. Put the most useful search words naturally into the sentences instead, early in their sections.
+NEVER write a Keywords section, a list of search words, or hashtags in the description — the program itself adds the hashtag line at the end. Put the most useful search words naturally into the sentences instead, early in their sections.
 
 The example below shows the SHAPE and the VOICE of a description and nothing else. Its brand, design, measurements and condition belong to that one item. Never carry them onto the item you are describing, and never let a resemblance between the example and your item stand in for evidence.
 

@@ -15,6 +15,7 @@
 //
 // Client-safe: no server imports.
 
+import { hasHashtagLine, syncHashtagLine } from "./description-format";
 import type { ListingResult } from "./types";
 import { isVintage } from "./vintage";
 
@@ -94,6 +95,10 @@ export function titleWithoutAgeWords(l: ListingResult, sellerNotes?: string): st
  */
 export function ageWordsOut(l: ListingResult, sellerNotes?: string): string[] {
   const changed: string[] = [];
+  // The hashtag line comes off first and goes back last, as the hashtags
+  // then stand: "#vintage" in it is a tag, not a word of the text.
+  const descBefore = l.description;
+  if (typeof l.description === "string" && l.description) l.description = syncHashtagLine(l.description, []);
   const set = (key: "title" | "condition_notes" | "description", value: string) => {
     if (value !== (l[key] ?? "")) {
       (l as unknown as Record<string, unknown>)[key] = value;
@@ -119,5 +124,10 @@ export function ageWordsOut(l: ListingResult, sellerNotes?: string): string[] {
   }
   const stampless = titleWithoutStampLead(l.title ?? "", l.brand);
   set("title", stampless);
+  // The description's last line follows the hashtags (12 Dec 2026).
+  if (typeof l.description === "string" && l.description && descBefore && hasHashtagLine(descBefore)) {
+    l.description = syncHashtagLine(l.description, l.hashtags);
+    if (l.description !== descBefore && !changed.includes("description")) changed.push("description");
+  }
   return changed;
 }

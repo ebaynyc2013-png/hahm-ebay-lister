@@ -8,7 +8,7 @@
 // Client-safe: no server imports.
 
 import { tidyConditionNotes } from "./condition-sync";
-import { formatDescription } from "./description-format";
+import { DESCRIPTION_LIMIT, formatDescription, hasHashtagLine, hashtagLineOf, syncHashtagLine } from "./description-format";
 import { PAGE_FACTS_LEAD } from "./product-lookup";
 import { descriptionWithSizes, titleWithSizes } from "./size-rules";
 import { COLOR_SYNONYMS, isChoiceSet, isColorAspect, toAllowedValue } from "./ebay/aspects";
@@ -49,7 +49,7 @@ Change ONLY what her new facts touch, everywhere they appear: the title, the des
 
 The rules the listing follows (keep them):
 - Title: at most 80 characters, plain words, no punctuation tricks.
-- Description: the first line is the title, word for word. Then labeled sections, one blank line between them, at most 1000 characters in all. The measurements stand right after the Condition line, one per line, no heading, no bullets: "Length: Approximately 1.5\" (3.8 cm)"; three sides, height first: "Measurements: Approximately 13.5\"H x 16.5\"W x 6.25\"D (34.3 H x 41.9 W x 15.9 D cm)"; two sides without a known height: "Measurements: Approximately 2.75\" x 2\" (7 x 5.1 cm)". The inch mark " right after each number, inches rounded to the nearest quarter, centimetres to one decimal in brackets. Under 1 inch the inches keep two decimals and the millimetres come from the source, never from rounded inches: "Ring top: Approximately 0.31\" (8 mm)". Jewellery with two or three sides: one line named for what is measured, no letters H/W/D, height x width x depth, the unit after every number: "Ring top: Approximately 0.12\" x 0.31\" x 0.08\" (3 mm x 8 mm x 2 mm)". The letter x, never ×.
+- Description: the first line is the title, word for word. Then labeled sections, one blank line between them, at most 920 characters in all; a last line of hashtags (#word #word …), if the listing has one, is the program's — leave it out of what you return, it goes back on by itself. The measurements stand right after the Condition line, one per line, no heading, no bullets: "Length: Approximately 1.5\" (3.8 cm)"; three sides, height first: "Measurements: Approximately 13.5\"H x 16.5\"W x 6.25\"D (34.3 H x 41.9 W x 15.9 D cm)"; two sides without a known height: "Measurements: Approximately 2.75\" x 2\" (7 x 5.1 cm)". The inch mark " right after each number, inches rounded to the nearest quarter, centimetres to one decimal in brackets. Under 1 inch the inches keep two decimals and the millimetres come from the source, never from rounded inches: "Ring top: Approximately 0.31\" (8 mm)". Jewellery with two or three sides: one line named for what is measured, no letters H/W/D, height x width x depth, the unit after every number: "Ring top: Approximately 0.12\" x 0.31\" x 0.08\" (3 mm x 8 mm x 2 mm)". The letter x, never ×.
 - Description sections, always in this order (the seller, 16 Nov 2026): the opening sentence, Brand, Condition, the measurements, Size, Color, Material, Stones, Hallmarks (jewellery) or Model (electronics), Details (one paragraph — the closure, fit, chain and bail are in it), Style, then a true closing line. No Occasion, Design, Closure or Type section. Style is the piece's own name (without the brand); the collection only when it has no name of its own. Condition: the exact condition first, then exactly three more sentences (up to five for heavy damage); it assumes everything works unless her facts say otherwise. The maker's colour name: "Color: Pink. The maker calls it Pinkerton."
 - Condition notes: one line — the grade and a colon, then the points with "• ": "Excellent pre-owned condition: • A • B • C".
 - Item specifics: short values; a measurement is the number and "in" only ("1.5 in"), no "Approximately". When an item is made of two metals, Metal and Base Metal take the one there is most of; the other is named in the title and the description.
@@ -132,7 +132,9 @@ export function applyRevision(
     const lines = r.description.replace(/\r\n?/g, "\n").trim().split("\n");
     const body = lines.slice(1).join("\n").trim();
     const sized = descriptionWithSizes(body ? `${finalTitle}\n\n${body}` : finalTitle, { ...l, title: finalTitle });
-    const text = formatDescription(sized, undefined, l.brand ?? "").text;
+    // Room is left for the hashtag line that goes back on last (12 Dec 2026).
+    const lineLen = hasHashtagLine(l.description) ? hashtagLineOf(l.hashtags).length : 0;
+    const text = formatDescription(sized, DESCRIPTION_LIMIT - (lineLen ? lineLen + 2 : 0), l.brand ?? "").text;
     if (text !== l.description) {
       patch.description = text;
       changed.push("Description");
@@ -190,6 +192,15 @@ export function applyRevision(
     const tags = statementTagPatch(l, statementNow.statement);
     Object.assign(patch, tags);
     if (tags.hashtags || tags.etsy_tags) changed.push("Tags");
+  }
+  // The description's last line is the hashtags as they now stand.
+  const descNow = patch.description ?? l.description;
+  if (descNow && hasHashtagLine(l.description)) {
+    const synced = syncHashtagLine(descNow, patch.hashtags ?? l.hashtags);
+    if (synced !== l.description) {
+      patch.description = synced;
+      if (!changed.includes("Description")) changed.push("Description");
+    } else delete patch.description;
   }
   return { patch, changed };
 }

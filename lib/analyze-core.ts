@@ -4,7 +4,7 @@ import { letterOnly, letterOnlyInDescription } from "@/lib/letter-size";
 import { referenceBlocks, referencesSchema } from "@/lib/brand-references";
 import { lessonBlocks, lessonsSchema } from "@/lib/tag-lessons";
 import { phraseBlocks, phrasesSchema } from "@/lib/style-phrase-blocks";
-import { formatDescription } from "@/lib/description-format";
+import { formatDescription, withHashtagLine } from "@/lib/description-format";
 import { cleanEtsyTags, cleanHashtags, etsySpareTags, tagEvidence } from "@/lib/marketplace-tags";
 import { reasonedAesthetics, withoutMinimalistSparkle } from "@/lib/aesthetics";
 import { isJewelry } from "@/lib/jewelry-title";
@@ -374,6 +374,12 @@ listing.description = descriptionBody ? `${listing.title}\n\n${descriptionBody}`
   // tags of any other.
   Object.assign(listing, statementTags(listing));
   listing.hashtags_original = [...listing.hashtags];
+  // The eBay description ends with the same 5 hashtags, the body shaped to
+  // leave room for them inside 1000 (the seller, 12 Dec 2026).
+  const withLine = withHashtagLine(listing.description, listing.hashtags, listing.brand ?? "");
+  listing.description = withLine.text;
+  if (withLine.dropped.length)
+    listing.description_dropped = [...new Set([...(listing.description_dropped ?? []), ...withLine.dropped])];
   // Only an id that was actually offered counts as used.
   if (!ctx.phraseIds.includes(listing.style_phrase_id ?? ""))
     listing.style_phrase_id = "";
