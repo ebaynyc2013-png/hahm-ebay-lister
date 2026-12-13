@@ -14,6 +14,7 @@ import { descriptionWithSizes, titleWithSizes } from "./size-rules";
 import { COLOR_SYNONYMS, isChoiceSet, isColorAspect, toAllowedValue } from "./ebay/aspects";
 import { isStatement, statementApplies, statementTagPatch, withoutStatementStyle } from "./statement";
 import { withoutStudForClips } from "./clip-earrings";
+import { withPieceName } from "./jewelry-title";
 import type { AspectMeta } from "./ebay/taxonomy";
 import type { ListingResult } from "./types";
 import type { SellerRule } from "./learn-diff";
@@ -115,7 +116,11 @@ export function applyRevision(
   // first writing — before, "Womens" and "NWT" came back here. Her own typed
   // facts may allow "Vintage"; a store page's never do.
   const notes = pageFacts ? (l.seller_notes ?? "") : `${l.seller_notes ?? ""}\n${facts}`;
-  const title = rawTitle ? titleWithSizes(rawTitle, { ...l, ...statementNow }, notes) : rawTitle;
+  // The piece's own name from the brand's page goes into a jewellery title
+  // (the seller, 12 Dec 2026: "Elegant Sparkle" reached the specifics only).
+  const pieceName = pageFacts ? (facts.match(/^The piece's own name on the page:\s*(.+)$/m)?.[1] ?? "") : "";
+  const named = pieceName ? withPieceName(rawTitle || l.title, { ...l, ...statementNow }, pieceName) : rawTitle;
+  const title = named ? titleWithSizes(named, { ...l, ...statementNow }, notes) : named;
   if (title && title !== l.title) {
     patch.title = title;
     changed.push("Title");

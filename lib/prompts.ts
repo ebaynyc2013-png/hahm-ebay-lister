@@ -512,12 +512,12 @@ The order depends on the item:
 - An aesthetic tag is a phrase with the aesthetic inside it, never the aesthetic alone as one word or one tag. The order of the words inside the phrase is free. Only aesthetics from "aesthetics": ones the photos truly show.
 - A detail tag names what buyers search for: the brand, the material, what the item is for, who it is for. Leave out properties nobody searches for.
 - Each tag is a phrase of 2 or 3 words that a person would type into Google.
-- All 13 different: no two that say the same thing in other words, another order or another form.
+- All 13 different: no two that say the same thing in other words, another order or another form. Each aesthetic in ONE tag only ("coquette ring" and "coquette jewelry" are the same tag twice); the metal in one tag only ("sterling silver ring" and "925 silver ring" are the same); a stone in one tag only ("cubic zirconia ring" and "cz cluster ring" are the same); a shape in one tag only ("pave halo ring" and "dainty halo ring" are the same).
 - The main words of the title appear among the tags.
 - The colour, the material and the style go into the tags: the seller does not fill Etsy's attribute fields. CLOTHING (with shoes, hats, scarves and gloves) names a fabric ONLY when the label says wool, wool blend, cashmere, cotton or cotton blend — never polyester or any other fabric, and no fabric tag at all when there is no label.
 - "gift" only when the item is new; never on a pre-owned item.
 - No plurals, no misspellings, no praise words (perfect, beautiful, stunning, gorgeous).
-- Metals: "gold" or "silver" only with a karat or 925/sterling mark, otherwise "gold tone" or "silver tone".
+- Metals: "gold" or "silver" only with a karat or 925/sterling mark, otherwise "gold tone" or "silver tone". A piece WITH a 925/sterling mark is sterling silver and never "silver tone"; a piece with a karat mark is never "gold tone".
 
 Every word in both must be true of this item: never a material, stone or era the evidence does not support, never another brand the item merely resembles, and never a contact detail.
 

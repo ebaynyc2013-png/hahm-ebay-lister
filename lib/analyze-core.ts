@@ -6,7 +6,7 @@ import { lessonBlocks, lessonsSchema } from "@/lib/tag-lessons";
 import { phraseBlocks, phrasesSchema } from "@/lib/style-phrase-blocks";
 import { formatDescription } from "@/lib/description-format";
 import { cleanEtsyTags, cleanHashtags, tagEvidence } from "@/lib/marketplace-tags";
-import { reasonedAesthetics } from "@/lib/aesthetics";
+import { reasonedAesthetics, withoutMinimalistSparkle } from "@/lib/aesthetics";
 import { isJewelry } from "@/lib/jewelry-title";
 import { isFootwear } from "@/lib/title-shoe-size";
 import { CLOTHING } from "@/lib/foreign-size";
@@ -263,6 +263,12 @@ export function finishListing(text: string, ctx: FinishContext): ListingResult {
   // An aesthetic only with a reason the photos show; the reasons are the
   // model's check and never reach the listing (the seller, 12 Dec 2026).
   listing.aesthetics = reasonedAesthetics(listing.aesthetics);
+  // A pave, halo or cluster piece is never Minimalist (12 Dec 2026).
+  listing.aesthetics = withoutMinimalistSparkle(
+    listing.aesthetics ?? [],
+    [listing.title, listing.description, listing.item_type, ...Object.values(listing.item_specifics ?? {})].join(" "),
+    isJewelry(listing),
+  );
   // A bare number on an Italian label is an Italian size (Prada 36 is
   // IT 36 = US 0, XS — 1 Nov 2026), before the size is converted.
   italianSizeFix(listing, listing.item_specifics?.Size);
