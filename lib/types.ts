@@ -136,6 +136,8 @@ export interface AnalyzeResponse {
   ok: boolean;
   listing?: ListingResult;
   error?: string;
+  /** Every AI call of the run, failed ones included — they were paid for. */
+  usage?: import("./ai-usage").AiUsage[];
 }
 
 export interface SortResponse {

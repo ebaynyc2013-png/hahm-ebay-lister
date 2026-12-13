@@ -1,4 +1,10 @@
-import { collectUsage, currentUsage, measuredMessage } from "@/lib/ai-usage";
+import {
+  TRUNCATED_WRITING_MESSAGE,
+  TruncatedOutputError,
+  collectUsage,
+  currentUsage,
+  measuredMessage,
+} from "@/lib/ai-usage";
 import { NextRequest, NextResponse } from "next/server";
 import { AnthropicAuthError, anthropicAuthError } from "@/lib/anthropic";
 import { guardApiRequest, safeErrorResponse } from "@/lib/api-guard";
@@ -43,7 +49,9 @@ async function handle(req: NextRequest) {
     const params = buildAnalysisParams(body, profile, analysisModel, imageBlocks);
 
     // Retry up to 3 times, mirroring the Python analyze_photos() loop — but
-    // never start an attempt the time budget can't cover.
+    // never start an attempt the time budget can't cover. A cut-off answer is
+    // the exception: the same request stops at the same place again, so it
+    // is not repeated (13 Dec 2026).
     let lastErr: unknown = null;
     for (let attempt = 0; attempt < 3; attempt++) {
       const remaining = deadline - Date.now();
@@ -68,6 +76,7 @@ async function handle(req: NextRequest) {
       } catch (err) {
         const fatal = anthropicAuthError(err);
         if (fatal) throw fatal; // auth/billing won't fix itself on retry
+        if (err instanceof TruncatedOutputError) throw err;
         lastErr = err;
         if (attempt < 2) {
           await new Promise((r) => setTimeout(r, 1500 * (attempt + 1)));
@@ -83,10 +92,23 @@ async function handle(req: NextRequest) {
         { status: e.status },
       );
     }
-    return safeErrorResponse(
+    // The calls that failed were still paid for: send their cost back so
+    // the card's "AI cost" shows it (13 Dec 2026).
+    if (e instanceof TruncatedOutputError) {
+      console.error("[analyze]", e.message);
+      return NextResponse.json(
+        { ok: false, error: TRUNCATED_WRITING_MESSAGE, usage: currentUsage() },
+        { status: 502 },
+      );
+    }
+    const failed = safeErrorResponse(
       "analyze",
       e,
       "Something went wrong analyzing photos — please try again.",
+    );
+    return NextResponse.json(
+      { ...(await failed.json()), usage: currentUsage() },
+      { status: failed.status },
     );
   }
 }
