@@ -66,7 +66,7 @@ export const AESTHETICS: Aesthetic[] = [
   { name: "Lagenlook", cues: "layered look: several loose, relaxed layers worn together (tunics over skirts or trousers), boho-chic and New Romantic influence" },
   { name: "Maximalist", aliases: ["Dopamine"], cues: "vibrant prints, mixed and clashing patterns, oversized jewellery, sequins, feathers, embellished pieces; home: saturated colours, layered textures, fringed trims, oversized art and statement vases" },
   { name: "Mermaidcore", cues: "iridescent fabrics, sequins, pearls, shells; seafoam, aqua, lavender; slip dresses" },
-  { name: "Minimalist", cues: "monochrome, tailored trousers, structured blazers, crisp button-downs, neutral palette, understated accessories, thin simple jewellery; home: clean lines, simple shapes, neutral and white palette, marble" },
+  { name: "Minimalist", cues: "monochrome, tailored trousers, structured blazers, crisp button-downs, neutral palette, understated accessories, thin simple jewellery with no pave, halo or cluster of stones; home: clean lines, simple shapes, neutral and white palette, marble" },
   { name: "Mob Wife", cues: "faux fur, animal print, leather, bodycon dresses, bold and chunky gold-tone jewellery, statement handbags, stiletto boots" },
   { name: "Nautical", cues: "Breton and bold stripes, navy and white, polka dots, striped tops and blazers, white jeans, anchor motifs, anchor-chain and rope details, ocean-inspired jewellery" },
   { name: "Normcore", cues: "straight-leg jeans, plain tees, crewnecks, hoodies, fleece, trainers, baseball caps, chinos" },
@@ -308,4 +308,19 @@ export function setWordsOf(aesthetic: string): string[] {
   return (VENDOO_HASHTAGS[name] ?? "")
     .split(" ")
     .filter((w) => w && !NOT_A_SET_WORD.has(w) && !aestheticOfHashtag(w));
+}
+
+// Sparkle words: a piece covered in small stones is never minimalist.
+const SPARKLE = /\b(?:pav[eé]|halo|cluster|encrusted|sparkl\w*|cocktail|statement|rhinestones?)\b/i;
+
+/**
+ * Minimalist is "thin simple jewellery" — never a pave, halo or cluster piece
+ * (the seller, 12 Dec 2026: a Pandora double-halo pave ring came back
+ * Minimalist, then #minimalist and #capsulewardrobe). The model's reason
+ * cannot be checked, so the listing's own words decide: a jewellery listing
+ * that names its sparkle loses Minimalist.
+ */
+export function withoutMinimalistSparkle(aesthetics: string[], text: string, jewelry: boolean): string[] {
+  if (!jewelry || !SPARKLE.test(text)) return aesthetics;
+  return aesthetics.filter((a) => aestheticOfHashtag(a) !== aestheticOfHashtag("Minimalist"));
 }

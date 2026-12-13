@@ -214,6 +214,8 @@ export function lookupFacts(r: ProductLookup): string {
     // collection as the Style line (29 Nov 2026).
     r.product_name && `The piece's own name on the page: ${r.product_name}`,
     r.model_name && `Model / style name: ${r.model_name}`,
+    r.product_name &&
+      `The title takes the piece's own name (without the brand and the item word) in the model place: brand, colour, material, NAME, item word, then details, size, aesthetic. To make room, drop details such as "Double Halo Pave" first — never the name, the brand or the size.`,
     `The description's Style line takes the piece's own name, without the brand and without the item word ("Ring", "Necklace"); the collection or line name only when the piece has no name of its own.`,
     r.material && `Material and composition: ${r.material}`,
     r.dimensions &&

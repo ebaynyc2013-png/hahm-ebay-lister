@@ -168,6 +168,10 @@ export function cleanHashtags(raw: unknown, facts: HashtagFacts = {}): string[] 
     if (word === "silver" && !evidence.sterling) word = "silvertone";
     if (word === "autumn") word = "fall";
     if (!word || FORBIDDEN.test(word)) continue;
+    // A piece stamped 925 or sterling is never "silver tone", a karat piece
+    // never "gold tone" (the seller, 12 Dec 2026: a Pandora 925 ring got
+    // "silver tone ring").
+    if ((word === "silvertone" && evidence.sterling) || (word === "goldtone" && evidence.karat)) continue;
     if (brand.length >= 2 && (word === brand || (brand.length >= 4 && word.includes(brand)))) continue;
     let kind: Kind | null = null;
     const aesthetic = aestheticOfHashtag(word);
@@ -199,7 +203,10 @@ export function cleanHashtags(raw: unknown, facts: HashtagFacts = {}): string[] 
     }
     // A word from the Vendoo set of an aesthetic already used — never a
     // detail in disguise (a colour, a pattern, a material or a stone).
-    if (!kind && setWords.has(word) && !isDetailWord(word)) kind = "setword";
+    // Wardrobe words belong to clothing only (12 Dec 2026: #capsulewardrobe
+    // on a ring).
+    if (!kind && setWords.has(word) && !isDetailWord(word) && (kindOfItem === "clothing" || !CLOTHING_ONLY.test(word)))
+      kind = "setword";
     if (!kind || seen.has(word)) continue;
     seen.add(word);
     found[kind].push(`#${word}`);
@@ -223,20 +230,25 @@ export function cleanHashtags(raw: unknown, facts: HashtagFacts = {}): string[] 
     if (!next) break;
     out.push(next);
   }
-  return topUp(out, used);
+  return topUp(out, used, kindOfItem);
 }
+
+// Set words that only make sense for clothes — never on jewellery, a case or
+// a home item (the seller, 12 Dec 2026).
+const CLOTHING_ONLY = /wardrobe|outfit|ootd|wear$|dadbod/;
 
 /**
  * Fewer than five: the program itself adds words from the Vendoo sets of the
  * aesthetics already used, in their order — never a detail, a season or a
  * word already there (the seller, 12 Dec 2026: Depop takes five).
  */
-function topUp(tags: string[], used: string[]): string[] {
+function topUp(tags: string[], used: string[], kind: TagKind = "clothing"): string[] {
   const out = [...tags];
   const have = new Set(out.map((t) => t.slice(1)));
   for (const word of used.flatMap((a) => setWordsOf(a))) {
     if (out.length >= HASHTAG_LIMIT) break;
     if (have.has(word) || isDetailWord(word) || SEASONS[word]) continue;
+    if (kind !== "clothing" && CLOTHING_ONLY.test(word)) continue;
     have.add(word);
     out.push(`#${word}`);
   }
@@ -277,6 +289,7 @@ const OTHER_FABRIC =
 export function cleanEtsyTags(raw: unknown, evidence: TagEvidence = NO_MARK, facts: EtsyFacts = {}): string[] {
   const out: string[] = [];
   const keys = new Set<string>();
+  const usedIdeas = new Set<string>();
   for (const r of Array.isArray(raw) ? raw : []) {
     let tag = plain(String(r))
       .toLowerCase()
@@ -295,17 +308,43 @@ export function cleanEtsyTags(raw: unknown, evidence: TagEvidence = NO_MARK, fac
         .replace(/\bsilver\b(?!\s*-?\s*(?:tone|plated))/g, "silver tone")
         .replace(/\b(silver|gold) tone tone\b/g, "$1 tone");
     if (!tag || tag.length > ETSY_TAG_MAX_CHARS) continue;
+    // A piece stamped 925 or sterling is never "silver tone", a karat piece
+    // never "gold tone" (the seller, 12 Dec 2026: a Pandora 925 ring).
+    if (evidence.sterling && /\bsilver tone\b/.test(tag)) continue;
+    if (evidence.karat && /\bgold tone\b/.test(tag)) continue;
     if (/\bgifts?\b/.test(tag) && !facts.isNew) continue;
     if (facts.kind === "clothing" && OTHER_FABRIC.test(tag)) continue;
     // An aesthetic alone is no tag: it goes inside a phrase.
     if (aestheticOfHashtag(tag)) continue;
     const key = sameTagKey(tag);
     if (keys.has(key)) continue;
+    // All different (the seller, 12 Dec 2026): each aesthetic, the sterling
+    // metal and cubic zirconia in one tag only — "coquette ring" and
+    // "coquette jewelry", "sterling silver ring" and "925 silver ring" said
+    // the same thing twice.
+    const ideas = tagIdeas(tag);
+    if (ideas.some((i) => usedIdeas.has(i))) continue;
+    ideas.forEach((i) => usedIdeas.add(i));
     keys.add(key);
     out.push(tag);
     if (out.length === ETSY_TAG_LIMIT) break;
   }
   return out;
+}
+
+/** The ideas a tag names that may appear in one tag only: its aesthetics, sterling, cubic zirconia. */
+function tagIdeas(tag: string): string[] {
+  const words = tag.split(" ");
+  const ideas = new Set<string>();
+  for (let i = 0; i < words.length; i++) {
+    for (const n of [1, 2]) {
+      const a = aestheticOfHashtag(words.slice(i, i + n).join(""));
+      if (a) ideas.add(`aesthetic:${a}`);
+    }
+  }
+  if (/\b(?:925|sterling)\b/.test(tag)) ideas.add("metal:sterling");
+  if (/\b(?:cz|cubic zirconia|zirconia)\b/.test(tag)) ideas.add("stone:cz");
+  return [...ideas];
 }
 
 /** What the copy buttons put on the clipboard. */

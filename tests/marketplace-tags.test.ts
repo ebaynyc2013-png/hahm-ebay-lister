@@ -30,10 +30,12 @@ describe("Etsy tags: her rules of 12 Dec 2026", () => {
       "boho hippie necklace",
       "chatelaine chain",
       "mom's pendant",
-      "boho necklace",
+      // "boho necklace" is out: boho is already in "boho hippie necklace" —
+      // each aesthetic in one tag only (12 Dec 2026 evening).
       "a b",
       "silver tone cuff",
       "snake chain",
+      "tag 0",
     ]);
     expect(tags).toHaveLength(13);
     for (const t of tags) {

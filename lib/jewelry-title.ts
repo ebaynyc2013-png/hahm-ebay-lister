@@ -144,3 +144,45 @@ export function fillWithAesthetic(title: string, l: ListingResult, limit = 80): 
   const room = names.find((n) => shorter.length + 1 + n.length <= limit);
   return shorter !== title && room ? `${shorter} ${room}` : title;
 }
+
+// Where the material ends in a jewellery title: the model place comes next.
+const ANY_METAL = new RegExp(
+  `${SILVER_METAL.source}|${GOLD_METAL.source}|\\b(?:Stainless\\s+Steel|Platinum|Titanium|Brass|Copper)\\b`,
+  "gi",
+);
+
+/**
+ * The piece's own name from the brand's page goes into the title, in the
+ * model place of her formula — Brand, Colour, Material, MODEL, Item, Details
+ * (the seller, 12 Dec 2026: the search found Pandora's "Elegant Sparkle", the
+ * specifics took it, the title did not). Words that stood in the model place
+ * ("Double Halo Pave") move after the item word as details, which go first
+ * when the title is too long. Jewellery only; a name already there, too long
+ * or not found leaves the title as it was.
+ */
+export function withPieceName(title: string, l: ListingResult, pieceName: string): string {
+  if (!isJewelry(l)) return title;
+  const brand = String(l.brand ?? "").trim();
+  let name = String(pieceName ?? "");
+  if (brand) name = name.replace(new RegExp(`\\b${brand.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "gi"), " ");
+  name = name
+    .replace(new RegExp(JEWELRY.source, "gi"), " ")
+    .replace(/[^A-Za-z0-9' &]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!name || name.length > 30 || name.split(" ").length > 4 || !/[a-z]{3}/i.test(name)) return title;
+  if (title.toLowerCase().includes(name.toLowerCase())) return title;
+  const item = (String(l.item_type ?? "").trim().split(/\s+/).pop() ?? "").toLowerCase().replace(/s$/, "");
+  if (item.length < 3) return title;
+  const words = title.split(" ");
+  const itemAt = words.findIndex((w) => w.toLowerCase().replace(/[^a-z]/g, "").replace(/s$/, "") === item);
+  if (itemAt < 0) return title;
+  const head = words.slice(0, itemAt).join(" ");
+  let modelStart = head.length;
+  ANY_METAL.lastIndex = 0;
+  for (const m of head.matchAll(ANY_METAL)) modelStart = (m.index ?? 0) + m[0].length;
+  const before = head.slice(0, modelStart).trim();
+  const model = head.slice(modelStart).trim();
+  const rest = words.slice(itemAt + 1).join(" ");
+  return [before, name, words[itemAt], model, rest].filter(Boolean).join(" ").replace(/\s{2,}/g, " ").trim();
+}
