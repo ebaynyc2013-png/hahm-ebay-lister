@@ -17,10 +17,11 @@
  * Details is ONE paragraph: a Design, Closure, Fit, Chain or Bail section
  * joins it. There is no Occasion section.
  *
- * No "Keywords" section and no hashtags in the description: eBay's search
- * gives the description little weight, and the space is worth more to the
- * buyer. Tags for Depop, Mercari and Etsy live in their own block on the card
- * and never reach eBay.
+ * No "Keywords" section. The model writes no hashtags in the description;
+ * the PROGRAM adds one last line: the same 5 hashtags as Depop, Poshmark and
+ * Mercari, space-separated, no label (the seller, 12 Dec 2026, "вариант 2").
+ * The body is shaped to 1000 minus that line, so the whole thing fits in
+ * 1000. Etsy tags stay in their own block on the card and never reach eBay.
  *
  * The model is told all this; this file is the guarantee. It reorders the
  * sections and takes out what does not belong. It never leaves out a whole
@@ -225,4 +226,51 @@ export function formatDescription(
   }
   const text = join(kept);
   return { text, dropped, length: text.length, over: text.length > limit };
+}
+
+/** The hashtag line: the 5 hashtags, space-separated, no label. */
+export function hashtagLineOf(hashtags: readonly string[] | undefined): string {
+  return (hashtags ?? [])
+    .map((t) => String(t ?? "").trim())
+    .filter((t) => /^#[\p{L}\p{N}_]+$/u.test(t))
+    .join(" ");
+}
+
+/** Does the description end with a hashtag line? (Drafts before 12 Dec 2026 do not.) */
+export function hasHashtagLine(description: string): boolean {
+  const t = String(description ?? "").trimEnd();
+  return !!t && withoutHashtagParagraph(t) !== t;
+}
+
+/** The description without its hashtag paragraph at the end. */
+function withoutHashtagParagraph(text: string): string {
+  const blocks = String(text ?? "").replace(/\r\n?/g, "\n").trimEnd().split(/\n[ \t]*\n/);
+  while (blocks.length > 1 && blocks[blocks.length - 1].split("\n").every((l) => HASHTAG_LINE.test(l.trim())))
+    blocks.pop();
+  return blocks.join("\n\n").trimEnd();
+}
+
+/**
+ * The description shaped to 1000 minus the hashtag line, with the line last
+ * (the seller, 12 Dec 2026): the same 5 hashtags she uses for Depop, Poshmark
+ * and Mercari, so she never has to cut anything to make them fit.
+ */
+export function withHashtagLine(raw: string, hashtags: readonly string[] | undefined, brand = ""): FormattedDescription {
+  const line = hashtagLineOf(hashtags);
+  const body = formatDescription(raw, DESCRIPTION_LIMIT - (line ? line.length + 2 : 0), brand);
+  if (!line || !body.text) return body;
+  const text = `${body.text}\n\n${line}`;
+  return { ...body, text, length: text.length, over: text.length > DESCRIPTION_LIMIT };
+}
+
+/**
+ * The hashtag line kept in step with the hashtags, without reshaping the rest:
+ * the old line out, the current one last. Used wherever the hashtags change
+ * after the first writing (vintage or antique taken out, a statement answer).
+ */
+export function syncHashtagLine(description: string, hashtags: readonly string[] | undefined): string {
+  const body = withoutHashtagParagraph(description);
+  const line = hashtagLineOf(hashtags);
+  if (!body) return body;
+  return line ? `${body}\n\n${line}` : body;
 }

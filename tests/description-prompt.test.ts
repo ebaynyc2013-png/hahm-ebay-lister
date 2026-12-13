@@ -7,8 +7,8 @@ describe("the model is told the description rules of 27 Oct 2026", () => {
   const prompt = buildProfiledAnalysisPrompt("auto");
 
   it("asks for at most 1000 characters (15 Nov 2026), in the agreed order, without Keywords", () => {
-    expect(prompt).toContain("AT MOST 1000 CHARACTERS");
-    expect(prompt).toContain("aim for 950–1000");
+    expect(prompt).toContain("AT MOST 920 CHARACTERS");
+    expect(prompt).toContain("aim for 870–920");
     expect(prompt).not.toContain("AT MOST 800 CHARACTERS");
     expect(prompt).not.toContain("1000 words");
     const order = [
@@ -81,7 +81,7 @@ describe("the seller's voice (28 Oct 2026)", () => {
     expect(prompt).toContain('A plain ring never becomes "Tiffany"');
     expect(prompt).toContain('"looks a lot more expensive than it cost"');
     expect(prompt).toContain("never for a stone recognised by its look");
-    expect(prompt).toContain("aim for 950–1000");
+    expect(prompt).toContain("aim for 870–920");
     expect(prompt).toContain("Do NOT pile up descriptive adjectives");
   });
 

@@ -13,6 +13,7 @@
 //
 // Client-safe: no server imports.
 
+import { hasHashtagLine, syncHashtagLine } from "./description-format";
 import { STYLE_PHRASES } from "./style-phrases";
 import type { AspectMeta } from "./ebay/taxonomy";
 import type { ListingDoubt, ListingResult, StatementInfo } from "./types";
@@ -210,6 +211,11 @@ export function settleStatement(
   const statement: StatementInfo = { answer: yes ? "yes" : "no", measure: "the seller" };
   const tags = statementTagPatch(l, statement);
   const patch: Partial<ListingResult> = { statement, ...tags };
+  // The description's last line follows the hashtags (12 Dec 2026).
+  if (tags.hashtags && l.description && hasHashtagLine(l.description)) {
+    const synced = syncHashtagLine(l.description, tags.hashtags);
+    if (synced !== l.description) patch.description = synced;
+  }
   const changed = [`Statement: ${yes ? "Yes" : "No"}`];
   const before = l.item_specifics ?? {};
   let specifics = withoutStatementStyle(before);
