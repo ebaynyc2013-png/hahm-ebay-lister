@@ -36,6 +36,7 @@ const ACCOUNT_KEY = "listing-writer:ebay-account";
 import { ModelSelector } from "./ModelSelector";
 import { ReviewBoard } from "./ReviewBoard";
 import { DraftScreen } from "./DraftScreen";
+import { PhotoViewer, openOnKey } from "./PhotoViewer";
 import { HistoryPanel } from "./HistoryPanel";
 import { BrandMemoryPanel } from "./BrandMemoryPanel";
 import { loadBrandMarks, referencesForAnalysis } from "@/lib/brand-memory";
@@ -148,6 +149,8 @@ export default function Home() {
   const originalListingsRef = useRef<Record<string, ListingResult>>({});
   const [orphanIds, setOrphanIds] = useState<string[]>([]);
   const [dragging, setDragging] = useState(false);
+  // The photo shown big on the photo screen (Olya, 13 Dec 2026).
+  const [bigPhoto, setBigPhoto] = useState<number | null>(null);
   const [sorting, setSorting] = useState(false);
   const [sortProgress, setSortProgress] = useState<string | null>(null);
   // Where bin lettering starts — continues after SKUs already on eBay, so a
@@ -1719,10 +1722,20 @@ export default function Home() {
 
             {photos.length > 0 && (
               <div className="thumbs" aria-label="Selected photos">
-                {photos.map((p) => (
+                {photos.map((p, i) => (
                   <div className="thumb" key={p.id}>
+                    {/* Click opens it big, with arrows to the next. */}
                     {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={p.previewUrl} alt="" />
+                    <img
+                      src={p.previewUrl}
+                      alt={`Photo ${i + 1}`}
+                      className="thumb-open"
+                      role="button"
+                      tabIndex={0}
+                      title="Open large"
+                      onClick={() => setBigPhoto(i)}
+                      onKeyDown={openOnKey(() => setBigPhoto(i))}
+                    />
                     <button
                       type="button"
                       aria-label="Remove photo"
@@ -1734,6 +1747,12 @@ export default function Home() {
                 ))}
               </div>
             )}
+            <PhotoViewer
+              photos={photos}
+              index={bigPhoto}
+              onIndex={setBigPhoto}
+              onClose={() => setBigPhoto(null)}
+            />
 
             <div
               className="result-actions"

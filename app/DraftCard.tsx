@@ -8,6 +8,7 @@
 //           grouped Required / Recommended / Optional; empty required = amber,
 //           other empty = green.
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { PhotoViewer, openOnKey } from "./PhotoViewer";
 import { descriptionWithTitle } from "@/lib/title-line";
 import { queuedSince } from "@/lib/write-queue";
 import { applyChosenBrand, brandNeedsConfirmation, photoNumberOfMark } from "@/lib/maker-marks";
@@ -180,18 +181,6 @@ function DraftBody({ group: g, photoById, accountKey, onGroupEdit, onEdit, onRen
     t.style.height = `${t.scrollHeight + 2}px`;
   }, [l.description]);
 
-  // Close the enlarged photo with Escape.
-  useEffect(() => {
-    if (zoom === null) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setZoom(null);
-      if (e.key === "ArrowRight") setZoom((z) => (z === null ? z : Math.min(z + 1, g.photoIds.length - 1)));
-      if (e.key === "ArrowLeft") setZoom((z) => (z === null ? z : Math.max(z - 1, 0)));
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [zoom, g.photoIds.length]);
-
   // Keep a confirmed maker's mark (its words and the small photo it was seen on).
   const rememberMark = async (brand: string) => {
     if (!brand.trim() || /^unbranded$/i.test(brand.trim())) return;
@@ -345,7 +334,6 @@ function DraftBody({ group: g, photoById, accountKey, onGroupEdit, onEdit, onRen
   // looked the same in the list (the seller, 10 Dec 2026).
   const catLabel = (path: string) => path.split(" > ").slice(-2).join(" > ");
   const photos = g.photoIds.map((id) => photoById(id)).filter((p): p is Photo => Boolean(p));
-  const zoomed = zoom === null ? undefined : photos[zoom];
   const movePhoto = (from: number, to: number) => {
     if (from === to) return;
     const order = photos.map((p) => p.id);
@@ -417,10 +405,20 @@ function DraftBody({ group: g, photoById, accountKey, onGroupEdit, onEdit, onRen
                 }}
                 onDragEnd={endDrag}
               >
-                <button type="button" className="photo-thumb" onClick={() => setZoom(i)} aria-label={`Zoom photo ${i + 1}`}>
+                {/* Not a <button>: the draft's fieldset switches buttons off while
+                    eBay work runs and after posting, and then the photo would
+                    not open (Olya, 13 Dec 2026). A photo opens always. */}
+                <div
+                  className="photo-thumb"
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => setZoom(i)}
+                  onKeyDown={openOnKey(() => setZoom(i))}
+                  aria-label={`Open photo ${i + 1} large`}
+                >
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src={p.previewUrl} alt="" draggable={false} />
-                </button>
+                </div>
                 {/* Takes the photo off this listing only — not off the computer. */}
                 <button
                   type="button"
@@ -937,53 +935,7 @@ function DraftBody({ group: g, photoById, accountKey, onGroupEdit, onEdit, onRen
         {g.preparation?.fill && <p className="hint">Photo analysis: {g.preparation.fill}</p>}
       </div>
 
-      {zoomed && (
-        <div className="zoom" role="dialog" aria-label={`Photo ${zoom! + 1}`} onClick={() => setZoom(null)}>
-          {zoom! > 0 && (
-            <button
-              type="button"
-              className="zoom-arrow left"
-              aria-label="Previous photo"
-              onClick={(e) => {
-                e.stopPropagation();
-                setZoom(zoom! - 1);
-              }}
-            >
-              <svg viewBox="0 0 24 24" width="30" height="30" aria-hidden="true">
-                <path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
-              </svg>
-            </button>
-          )}
-          {zoom! < photos.length - 1 && (
-            <button
-              type="button"
-              className="zoom-arrow right"
-              aria-label="Next photo"
-              onClick={(e) => {
-                e.stopPropagation();
-                setZoom(zoom! + 1);
-              }}
-            >
-              <svg viewBox="0 0 24 24" width="30" height="30" aria-hidden="true">
-                <path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
-              </svg>
-            </button>
-          )}
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            key={zoomed.id}
-            src={zoomed.uploadData ? `data:${zoomed.mediaType};base64,${zoomed.uploadData}` : zoomed.previewUrl}
-            alt={`Photo ${zoom! + 1}`}
-            onClick={(e) => {
-              e.stopPropagation();
-              (e.currentTarget as HTMLImageElement).classList.toggle("zoom-in");
-            }}
-          />
-          <p>
-            Photo {zoom! + 1} of {photos.length} · click the photo to zoom in · ← → for the next · Esc to close
-          </p>
-        </div>
-      )}
+      <PhotoViewer photos={photos} index={zoom} onIndex={setZoom} onClose={() => setZoom(null)} />
     </fieldset>
   );
 }
