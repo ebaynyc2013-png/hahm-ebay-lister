@@ -78,3 +78,20 @@ describe("every field eBay offers reaches the photo pass", () => {
     expect(line).toContain("5 fields were not offered to the AI");
   });
 });
+
+describe("item specifics look at the first 8 photos only (Olya, 13 Dec 2026)", () => {
+  it("sends photos 1–8 of 12 and reports 8", async () => {
+    sent.length = 0;
+    const photos = Array.from({ length: 12 }, () => ({ mediaType: "image/png", data: PNG }));
+    const r = await fillRecommendedAspects(
+      { title: "Gold hoop earrings", description: "" },
+      {},
+      EARRINGS,
+      "SKU-2",
+      photos,
+    );
+    const blocks = sent[0].messages[0].content.filter((b: { type: string }) => b.type === "image");
+    expect(blocks).toHaveLength(8);
+    expect(r.photos).toBe(8);
+  });
+});
