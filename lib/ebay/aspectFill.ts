@@ -55,9 +55,11 @@ export const MAX_ASPECTS_TO_FILL = 80;
 // catalogue: 4,523 dress brands, 244 countries, 186 licensed characters.
 // Those are looked up from what is in front of you, not learned.
 const MAX_ALLOWED_VALUES_SHOWN = 150;
-// Vision costs scale with image count; 8 photos cover tags + details for
-// nearly every item while keeping the call cheap (~1–3¢).
-const MAX_FILL_IMAGES = 24;
+// Vision costs scale with image count. Only the first 8 photos go to this
+// second look (Olya, 13 Dec 2026: "Первые 8" — up to 24 full photos made it
+// cost ~7–9¢). The writing step (Opus) still sees every photo, and its facts
+// arrive here as ITEM DATA.
+export const MAX_FILL_IMAGES = 8;
 
 const USAGE_RANK = { REQUIRED: 0, RECOMMENDED: 1, OPTIONAL: 2 } as const;
 
