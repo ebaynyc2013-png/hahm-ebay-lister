@@ -50,6 +50,7 @@ describe("the model is told the description rules of 27 Oct 2026", () => {
     expect(prompt).not.toContain("WHAT THE ITEM IS: its full name");
     expect(prompt).not.toContain("3rd, 4th and 5th — AESTHETICS");
     expect(prompt).toContain('"etsy_tags": exactly 13 Etsy tags');
+    expect(prompt).toContain("4 SPARE detail tags");
     expect(prompt).toContain("NEVER part of the description");
     const keys = Object.keys(AI_LISTING_SCHEMA.properties);
     expect(keys.indexOf("hashtags")).toBeGreaterThan(keys.indexOf("description"));
