@@ -3,6 +3,7 @@
 import { useState } from "react";
 import type { ItemGroup, Photo } from "@/lib/types";
 import type { WriteMode } from "@/lib/write-queue";
+import { PhotoViewer, openOnKey } from "./PhotoViewer";
 
 interface ReviewBoardProps {
   groups: ItemGroup[];
@@ -106,6 +107,7 @@ function Thumb({
   photoById,
   onMovePhoto,
   drag,
+  onOpen,
 }: {
   photoId: string;
   groupId: string | "orphans";
@@ -113,6 +115,8 @@ function Thumb({
   photoById: ReviewBoardProps["photoById"];
   onMovePhoto: ReviewBoardProps["onMovePhoto"];
   drag?: DragState;
+  /** Click on the photo opens it big (Olya, 13 Dec 2026). */
+  onOpen?: () => void;
 }) {
   const photo = photoById(photoId);
   if (!photo) return null;
@@ -132,7 +136,16 @@ function Thumb({
     >
       <div className="board-thumb-img">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={photo.previewUrl} alt="Item photo" />
+        <img
+          src={photo.previewUrl}
+          alt="Item photo"
+          className={onOpen ? "thumb-open" : undefined}
+          role={onOpen ? "button" : undefined}
+          tabIndex={onOpen ? 0 : undefined}
+          title={onOpen ? "Open large" : undefined}
+          onClick={onOpen}
+          onKeyDown={onOpen ? openOnKey(onOpen) : undefined}
+        />
         {drag?.isCover && <span className="thumb-cover-badge">Cover</span>}
       </div>
       <MoveSelect
@@ -167,12 +180,19 @@ function PhotoGrid({
     setDragIndex(null);
     setOverIndex(null);
   };
+  const [big, setBig] = useState<number | null>(null);
+  const shown = group.photoIds.map(photoById).filter((p): p is Photo => Boolean(p));
 
   return (
     <div className="board-thumbs">
+      <PhotoViewer photos={shown} index={big} onIndex={setBig} onClose={() => setBig(null)} />
       {group.photoIds.map((pid, i) => (
         <Thumb
           key={pid}
+          onOpen={() => {
+            const at = shown.findIndex((p) => p.id === pid);
+            if (at >= 0) setBig(at);
+          }}
           photoId={pid}
           groupId={group.id}
           groups={groups}
@@ -223,6 +243,8 @@ export function ReviewBoard({
     groups.reduce((n, g) => n + g.photoIds.length, 0) + orphanIds.length;
   const usableGroups = groups.filter((g) => g.photoIds.length > 0);
   const byMorning = usableGroups.filter((g) => g.writeMode === "morning").length;
+  const [bigOrphan, setBigOrphan] = useState<number | null>(null);
+  const orphanPhotos = orphanIds.map(photoById).filter((p): p is Photo => Boolean(p));
 
   return (
     <section className="panel" aria-labelledby="review-heading">
@@ -311,9 +333,19 @@ export function ReviewBoard({
             </span>
           </header>
           <div className="board-thumbs">
+            <PhotoViewer
+              photos={orphanPhotos}
+              index={bigOrphan}
+              onIndex={setBigOrphan}
+              onClose={() => setBigOrphan(null)}
+            />
             {orphanIds.map((pid) => (
               <Thumb
                 key={pid}
+                onOpen={() => {
+                  const at = orphanPhotos.findIndex((p) => p.id === pid);
+                  if (at >= 0) setBigOrphan(at);
+                }}
                 photoId={pid}
                 groupId="orphans"
                 groups={groups}
