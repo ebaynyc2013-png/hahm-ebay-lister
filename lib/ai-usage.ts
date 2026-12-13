@@ -14,6 +14,11 @@ export interface AiUsage {
   estimatedUsd?: number;
   /** Written in the cheap queue ("by morning"): every token at half price. */
   batch?: boolean;
+  /**
+   * Part of a writing run that ended in an error. It was still paid for, so
+   * the card keeps it when the next try succeeds (13 Dec 2026).
+   */
+  failed?: boolean;
 }
 
 // Estimates use standard global list rates; raw counts are authoritative.
@@ -68,6 +73,23 @@ export function usageRow(
   if (usd !== undefined) row.estimatedUsd = usd;
   return row;
 }
+/**
+ * The model ran out of room (stop_reason "max_tokens"). Asking again sends the
+ * same photos and rules and usually stops at the same place, so callers
+ * should not repeat a whole call on it (Olya, 13 Dec 2026: each repeat of the
+ * Opus writing cost another ~20¢ and came back cut off again).
+ */
+/** What Olya sees when the writing came back cut off (13 Dec 2026). */
+export const TRUNCATED_WRITING_MESSAGE =
+  "The AI's answer was too long and got cut off. It was not asked again, so there was no extra charge. Press the ↻ button to write it once more.";
+
+export class TruncatedOutputError extends Error {
+  constructor(message = "AI output was truncated. Retry with fewer requested fields.") {
+    super(message);
+    this.name = "TruncatedOutputError";
+  }
+}
+
 const scope = new AsyncLocalStorage<AiUsage[]>();
 export async function collectUsage<T>(
   fn: () => Promise<T>,
@@ -103,9 +125,7 @@ export async function measuredMessage(
     if (usd === undefined) delete row.estimatedUsd;
     else row.estimatedUsd = usd;
     if (r.stop_reason === "max_tokens")
-      throw new Error(
-        "AI output was truncated. Retry with fewer requested fields.",
-      );
+      throw new TruncatedOutputError();
     return r;
   } finally {
     row.ms = Date.now() - start;

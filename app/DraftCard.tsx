@@ -27,6 +27,7 @@ import { CopyButton } from "./CopyButton";
 import { OtherShopsTags } from "./OtherShopsTags";
 import { useDraftEbay } from "./useDraftEbay";
 import { reviseListing, showCost } from "./reviseClient";
+import { stepCostLines } from "@/lib/usage-steps";
 
 const TITLE_LIMIT = 80;
 // Fields eBay calls free text but whose answer is one of eBay's own words.
@@ -736,9 +737,17 @@ function DraftBody({ group: g, photoById, accountKey, onGroupEdit, onEdit, onRen
             </ul>
           )}
           {!!g.usage?.length && (
-            <p className="hint">
-              AI cost of this draft so far: ${g.usage.reduce((n, u) => n + (u.estimatedUsd ?? 0), 0).toFixed(3)}
-            </p>
+            <div className="hint">
+              <p>
+                AI cost of this draft so far: ${g.usage.reduce((n, u) => n + (u.estimatedUsd ?? 0), 0).toFixed(3)}
+              </p>
+              {/* Each step's price (13 Dec 2026). */}
+              <ul aria-label="AI cost by step">
+                {stepCostLines(g.usage).map((line) => (
+                  <li key={line}>{line}</li>
+                ))}
+              </ul>
+            </div>
           )}
         </details>
       </div>

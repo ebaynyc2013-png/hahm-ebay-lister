@@ -950,7 +950,11 @@ export default function Home() {
                   evidencePhotoIds: [
                     ...(g.analysisPhotoIds ?? g.photoIds),
                   ],
-                  usage: usage,
+                  // A failed try before this one was paid for too (13 Dec 2026).
+                  usage: [
+                    ...(g.usage ?? []).filter((u) => u.failed && !usage.includes(u)),
+                    ...usage,
+                  ],
                   preparation: undefined,
                   comps: undefined,
                   compsStatus: "loading",
@@ -1112,9 +1116,18 @@ export default function Home() {
         const res = await apiPost("/api/analyze", body);
         const data = (await readJson(res)) as AnalyzeResponse;
         if (!data.ok || !data.listing) {
+          // A failed run was still paid for: keep its cost on the card so the
+          // "AI cost" line tells the truth (13 Dec 2026).
+          const paid = (data.usage ?? []).map((u) => ({ ...u, failed: true }));
+          if (paid.length)
+            setGroups((prev) =>
+              prev.map((g) =>
+                g.id === groupId ? { ...g, usage: [...(g.usage ?? []), ...paid] } : g,
+              ),
+            );
           throw new Error(data.error || "Could not write this listing.");
         }
-        await finishWritten(groupId, data.listing, (data as any).usage ?? [], imgs, routerImages);
+        await finishWritten(groupId, data.listing, data.usage ?? [], imgs, routerImages);
       } catch (e) {
         setGroups((prev) =>
           prev.map((g) =>
