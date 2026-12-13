@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cleanEtsyTags, cleanHashtags } from "@/lib/marketplace-tags";
+import { cleanEtsyTags, cleanHashtags, etsySpareTags } from "@/lib/marketplace-tags";
 import { withoutMinimalistSparkle } from "@/lib/aesthetics";
 import { withPieceName } from "@/lib/jewelry-title";
 import { applyRevision } from "@/lib/revise";
@@ -87,5 +87,29 @@ describe("Pandora ring, 12 Dec 2026 evening", () => {
     expect(title).toMatch(/Sterling Silver Elegant Sparkle Ring/);
     expect(title).toMatch(/56/);
     expect(title.length).toBeLessThanOrEqual(80);
+  });
+
+  it("after the duplicates go, the listing's own facts fill the tags back to exactly 13", () => {
+    const model = [
+      "pandora ring", "sterling silver ring", "cubic zirconia ring", "pave halo ring", "coquette jewelry",
+      "minimalist ring", "coquette ring", "925 silver ring", "cz cluster ring", "dainty halo ring",
+      "silver tone ring", "minimalist jewelry", "womens ring",
+    ];
+    const l = {
+      brand: "Pandora",
+      item_type: "Ring",
+      category_path: "Jewelry & Watches > Fashion Jewelry > Rings",
+      size: "56",
+      item_specifics: { "Ring Size": "7.5", Color: "Clear", Metal: "Sterling Silver", "Main Stone": "Cubic Zirconia", Style: "Elegant Sparkle", Type: "Ring", Model: "190986CZ" },
+    };
+    const tags = cleanEtsyTags(model, STERLING, { spares: etsySpareTags(l), aesthetics: ["Coquette"] });
+    expect(tags).toHaveLength(13);
+    expect(new Set(tags).size).toBe(13);
+    expect(tags).not.toContain("silver tone ring");
+    expect(tags).toContain("elegant sparkle ring");
+    expect(tags).not.toContain("minimalist ring");
+    expect(tags).not.toContain("dainty halo ring");
+    expect(tags).toContain("ring size 56");
+    expect(tags.join(" ")).not.toMatch(/7 5/);
   });
 });

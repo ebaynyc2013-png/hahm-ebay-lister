@@ -5,7 +5,7 @@ import { referenceBlocks, referencesSchema } from "@/lib/brand-references";
 import { lessonBlocks, lessonsSchema } from "@/lib/tag-lessons";
 import { phraseBlocks, phrasesSchema } from "@/lib/style-phrase-blocks";
 import { formatDescription } from "@/lib/description-format";
-import { cleanEtsyTags, cleanHashtags, tagEvidence } from "@/lib/marketplace-tags";
+import { cleanEtsyTags, cleanHashtags, etsySpareTags, tagEvidence } from "@/lib/marketplace-tags";
 import { reasonedAesthetics, withoutMinimalistSparkle } from "@/lib/aesthetics";
 import { isJewelry } from "@/lib/jewelry-title";
 import { isFootwear } from "@/lib/title-shoe-size";
@@ -367,6 +367,8 @@ listing.description = descriptionBody ? `${listing.title}\n\n${descriptionBody}`
   listing.etsy_tags = cleanEtsyTags(listing.etsy_tags, marks, {
     isNew: /^new/i.test(String(listing.ebay_condition || listing.condition || "")),
     kind: tagKind(listing),
+    spares: etsySpareTags(listing, /^new/i.test(String(listing.ebay_condition || listing.condition || ""))),
+    aesthetics: listing.aesthetics ?? [],
   });
   // A statement hashtag for a statement piece; no big-piece word on the
   // tags of any other.

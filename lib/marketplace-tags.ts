@@ -272,6 +272,71 @@ export interface EtsyFacts {
   isNew?: boolean;
   /** Clothing, shoes, hats, scarves and gloves: only some fabrics may be named. */
   kind?: TagKind;
+  /**
+   * Detail phrases built from the listing's own facts, used only when the
+   * model's tags fall short of 13 after the cleanup (her rule: exactly 13).
+   */
+  spares?: string[];
+  /** The aesthetics the listing kept: a tag with any other aesthetic goes. */
+  aesthetics?: string[];
+}
+
+/**
+ * Detail phrases from the listing's own facts — brand, item, colour, metal,
+ * material, stone, style, who it is for — to fill the Etsy tags back up to 13
+ * (the seller, 12 Dec 2026: exactly 13). Only words the listing already
+ * states; the cleanup checks each one like any other tag.
+ */
+export function etsySpareTags(
+  l: {
+    brand?: string;
+    item_type?: string;
+    category_path?: string;
+    size?: string;
+    item_specifics?: Record<string, string>;
+  },
+  isNew = false,
+): string[] {
+  const low = (x: unknown) => String(x ?? "").toLowerCase().replace(/[^a-z0-9' ]+/g, " ").replace(/\s+/g, " ").trim();
+  const type = low(l.item_type);
+  const item = type.split(" ").pop() ?? "";
+  if (!item) return [];
+  const spec = (name: string) => {
+    const k = Object.keys(l.item_specifics ?? {}).find((x) => x.toLowerCase() === name.toLowerCase());
+    return k ? low(l.item_specifics?.[k]) : "";
+  };
+  const rawSpec = (name: string) => {
+    const k = Object.keys(l.item_specifics ?? {}).find((x) => x.toLowerCase() === name.toLowerCase());
+    return k ? String(l.item_specifics?.[k] ?? "") : "";
+  };
+  const brand = /^(?:unbranded|unknown|handmade|n a|none)$/.test(low(l.brand)) ? "" : low(l.brand);
+  const who = /\bwomen/i.test(String(l.category_path ?? "")) ? "womens" : /\bmen\b|\bmen's/i.test(String(l.category_path ?? "")) ? "mens" : "";
+  const words = [
+    brand && `${brand} ${item}`,
+    type !== item ? type : "",
+    `${spec("Color")} ${item}`,
+    `${spec("Metal")} ${item}`,
+    `${spec("Material")} ${item}`,
+    `${spec("Main Stone")} ${item}`,
+    `${spec("Style")} ${item}`,
+    brand && spec("Style") && `${brand} ${spec("Style")}`,
+    `${spec("Pattern")} ${item}`,
+    who && `${who} ${item}`,
+    brand && /jewel/i.test(String(l.category_path ?? "")) && `${brand} jewelry`,
+    // A size Etsy can spell: no decimal point ("7.5" would read "7 5").
+    ...[l.size, rawSpec("Ring Size"), rawSpec("Size")]
+      .map((x) => String(x ?? "").trim())
+      .filter((x) => x && !x.includes("."))
+      .slice(0, 1)
+      .flatMap((x) => [`${item} size ${low(x)}`, brand ? `${brand} ${item} ${low(x)}` : ""]),
+    brand && spec("Model") && `${brand} ${spec("Model")}`,
+    `${spec("Theme")} ${item}`,
+    `${spec("Setting Style")} ${item}`,
+    who === "womens" && `${item} for women`,
+    who === "mens" && `${item} for men`,
+    brand && !isNew && `preowned ${brand}`,
+  ];
+  return words.map((w) => String(w || "").replace(/\s+/g, " ").trim()).filter((w) => w.includes(" "));
 }
 
 // Clothing names a fabric only when it is wool, cashmere or cotton (a blend
@@ -290,7 +355,8 @@ export function cleanEtsyTags(raw: unknown, evidence: TagEvidence = NO_MARK, fac
   const out: string[] = [];
   const keys = new Set<string>();
   const usedIdeas = new Set<string>();
-  for (const r of Array.isArray(raw) ? raw : []) {
+  const allowedAesthetics = new Set((facts.aesthetics ?? []).map((a) => `aesthetic:${aestheticOfHashtag(a)}`));
+  for (const r of [...(Array.isArray(raw) ? raw : []), ...(facts.spares ?? [])]) {
     let tag = plain(String(r))
       .toLowerCase()
       .replace(/&/g, " and ")
@@ -324,6 +390,9 @@ export function cleanEtsyTags(raw: unknown, evidence: TagEvidence = NO_MARK, fac
     // the same thing twice.
     const ideas = tagIdeas(tag);
     if (ideas.some((i) => usedIdeas.has(i))) continue;
+    // Only aesthetics the listing kept (12 Dec 2026: "minimalist ring" stayed
+    // after Minimalist was taken off a pave ring).
+    if (facts.aesthetics && ideas.some((i) => i.startsWith("aesthetic:") && !allowedAesthetics.has(i))) continue;
     ideas.forEach((i) => usedIdeas.add(i));
     keys.add(key);
     out.push(tag);
@@ -343,6 +412,8 @@ function tagIdeas(tag: string): string[] {
     }
   }
   if (/\b(?:925|sterling)\b/.test(tag)) ideas.add("metal:sterling");
+  for (const shape of tag.match(/\b(?:halo|pave|solitaire|cluster|eternity|signet|stackable|huggies?|hoops?|tennis)\b/g) ?? [])
+    ideas.add(`shape:${shape.replace(/s$/, "")}`);
   if (/\b(?:cz|cubic zirconia|zirconia)\b/.test(tag)) ideas.add("stone:cz");
   return [...ideas];
 }
