@@ -31,6 +31,8 @@ interface Props {
   onPostAll: () => void;
   onSaveHistory: (groupId: string) => Promise<boolean>;
   onBack: () => void;
+  /** Start writing the items that wait here unwritten (13 Dec 2026). */
+  onWriteWaiting?: () => void;
 }
 
 /** Jump to a field, light it up for a moment, and put the cursor in it. */
@@ -63,6 +65,8 @@ export function DraftScreen(p: Props) {
   const done = groups.filter((x) => x.status === "done").length;
   // Items waiting in the cheap queue (18 Nov 2026).
   const queued = groups.filter((x) => x.status === "queued").length;
+  // Items here that nobody started writing yet (13 Dec 2026).
+  const waiting = groups.filter((x) => x.status === "idle").length;
 
   if (!g) return null;
   const go = (i: number) => {
@@ -226,6 +230,8 @@ export function DraftScreen(p: Props) {
         onRetry={p.onRetry}
         onAddPhotos={p.onAddPhotos}
         photoLimit={p.photoLimit}
+        onWriteWaiting={p.onWriteWaiting}
+        waitingCount={waiting}
       />
 
       <SaveToHistory key={`save-${g.id}`} onSave={() => p.onSaveHistory(g.id)} />
