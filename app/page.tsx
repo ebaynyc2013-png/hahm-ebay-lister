@@ -1325,7 +1325,11 @@ export default function Home() {
     // movePhoto, so they (and only they) get rewritten here. One waiting in
     // the cheap queue is already on its way.
     const usable = groups.filter(
-      (g) => g.photoIds.length > 0 && g.status !== "done" && g.status !== "queued",
+      (g) =>
+        g.photoIds.length > 0 &&
+        g.status !== "done" &&
+        g.status !== "queued" &&
+        g.writeMode !== "later", // "Not now" stays on the items screen (14 Dec 2026)
     );
     setStep("listings");
     if (usable.length === 0) return;
@@ -1575,6 +1579,12 @@ export default function Home() {
   const usableGroups = useMemo(
     () => groups.filter((g) => g.photoIds.length > 0),
     [groups],
+  );
+  // The drafts screen leaves out "Not now" items nobody wrote yet: they wait
+  // on the items screen (Olya, 14 Dec 2026).
+  const draftGroups = useMemo(
+    () => usableGroups.filter((g) => !(g.writeMode === "later" && g.status !== "done")),
+    [usableGroups],
   );
 
   if (!restored)
@@ -1842,7 +1852,7 @@ export default function Home() {
 
       {step === "listings" && (
         <DraftScreen
-          groups={usableGroups}
+          groups={draftGroups}
           photoById={photoById}
           ebayConnected={ebayConnected}
           ebayAccount={ebayAccount}

@@ -74,6 +74,15 @@ describe("each item chooses now or by morning", () => {
     ];
     expect(splitByMode(groups)).toEqual({ now: ["a", "c"], morning: ["b", "d"] });
   });
+  it("skips 'Not now' items: they are neither written nor queued (14 Dec 2026)", () => {
+    const groups = [
+      { id: "a", writeMode: "later" as const },
+      { id: "b" },
+      { id: "c", writeMode: "later" as const },
+      { id: "d", writeMode: "morning" as const },
+    ];
+    expect(splitByMode(groups)).toEqual({ now: ["b"], morning: ["d"] });
+  });
 });
 
 describe("what a check of the queue leads to", () => {
