@@ -53,8 +53,19 @@ function WriteModeChoice({
       >
         🌙 By morning · half price
       </button>
+      <button
+        type="button"
+        className={mode === "later" ? "picked" : ""}
+        aria-pressed={mode === "later"}
+        onClick={() => onChange("later")}
+      >
+        ⏸ Not now
+      </button>
       {mode === "morning" && (
         <small>Usually ready within an hour, at most 24 hours.</small>
+      )}
+      {mode === "later" && (
+        <small>Stays here, not written. The Write button skips it until you pick Now or By morning.</small>
       )}
     </div>
   );
@@ -243,6 +254,9 @@ export function ReviewBoard({
     groups.reduce((n, g) => n + g.photoIds.length, 0) + orphanIds.length;
   const usableGroups = groups.filter((g) => g.photoIds.length > 0);
   const byMorning = usableGroups.filter((g) => g.writeMode === "morning").length;
+  // "Not now" items stay here and are not written (14 Dec 2026).
+  const notNow = usableGroups.filter((g) => g.writeMode === "later" && g.status !== "done").length;
+  const toWrite = usableGroups.length - notNow;
   const [bigOrphan, setBigOrphan] = useState<number | null>(null);
   const orphanPhotos = orphanIds.map(photoById).filter((p): p is Photo => Boolean(p));
 
@@ -368,11 +382,12 @@ export function ReviewBoard({
           type="button"
           className="btn btn-primary"
           onClick={onWriteAll}
-          disabled={usableGroups.length === 0}
+          disabled={toWrite === 0}
         >
-          ✍️ Write {usableGroups.length} listing
-          {usableGroups.length === 1 ? "" : "s"}
+          ✍️ Write {toWrite} listing
+          {toWrite === 1 ? "" : "s"}
           {byMorning ? ` (${byMorning} by morning)` : ""}
+          {notNow ? ` · ${notNow} not now` : ""}
         </button>
       </div>
     </section>

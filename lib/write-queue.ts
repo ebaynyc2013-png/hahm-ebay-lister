@@ -5,8 +5,12 @@
  * online search and Prepare then run at once, as for a listing written now.
  */
 
-/** How an item is written: at once, or in the cheap queue. */
-export type WriteMode = "now" | "morning";
+/**
+ * How an item is written: at once, or in the cheap queue — or not yet:
+ * "later" (Olya, 14 Dec 2026: "Not now") stays on the items screen and the
+ * Write button skips it, so she can write one item out of nine.
+ */
+export type WriteMode = "now" | "morning" | "later";
 
 /** An item waiting in the cheap queue — everything needed to finish it. */
 export interface QueuedWrite {
@@ -77,6 +81,9 @@ export function splitByMode<T extends { id: string; writeMode?: WriteMode }>(
 ): { now: string[]; morning: string[] } {
   const now: string[] = [];
   const morning: string[] = [];
-  for (const g of groups) (g.writeMode === "morning" ? morning : now).push(g.id);
+  for (const g of groups) {
+    if (g.writeMode === "later") continue; // "Not now": not written by Write
+    (g.writeMode === "morning" ? morning : now).push(g.id);
+  }
   return { now, morning };
 }
