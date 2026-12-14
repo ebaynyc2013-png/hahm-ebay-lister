@@ -64,6 +64,15 @@ interface Props {
   onRetry: (groupId: string) => void;
   onAddPhotos: (groupId: string, files: FileList | null) => Promise<number>;
   photoLimit: number;
+  /**
+   * Items brought here before "Write" was pressed (Olya, 13 Dec 2026: she
+   * pressed "Return to work" on a History card while new items were still on
+   * the items screen, the lister jumped to the drafts, and the new items sat
+   * at "Waiting to be written" with no way to start them). Same as the
+   * "Write listings" button on the items screen.
+   */
+  onWriteWaiting?: () => void;
+  waitingCount?: number;
 }
 
 export function DraftCard(props: Props) {
@@ -77,7 +86,16 @@ export function DraftCard(props: Props) {
             {group.lookup?.status === "searching" ? "Looking this item up online…" : "Writing this listing…"}
           </p>
         )}
-        {group.status === "idle" && <p>Waiting to be written…</p>}
+        {group.status === "idle" && (
+          <>
+            <p>Waiting to be written…</p>
+            {props.onWriteWaiting && (
+              <button type="button" className="btn btn-primary" onClick={props.onWriteWaiting}>
+                ✍️ {(props.waitingCount ?? 1) > 1 ? `Write the ${props.waitingCount} waiting listings` : "Write this listing"}
+              </button>
+            )}
+          </>
+        )}
         {group.status === "queued" && (
           <p>
             {group.queue

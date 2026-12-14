@@ -1868,6 +1868,7 @@ export default function Home() {
             }
           }}
           onBack={() => setStep("review")}
+          onWriteWaiting={() => void writeAll()}
         />
       )}
 
