@@ -222,6 +222,11 @@ export interface ItemGroup {
    */
   lostPhotoIds?: string[];
   listing?: ListingResult;
+  /**
+   * The version the last Re-analyze replaced, kept as one spare copy with a
+   * "Вернуть старую" button (Olya, 15 Dec 2026). See lib/previous-version.ts.
+   */
+  previousVersion?: import("./previous-version").PreviousVersion;
   status: ItemStatus;
   error?: string;
   analysisPhotoIds?: string[];

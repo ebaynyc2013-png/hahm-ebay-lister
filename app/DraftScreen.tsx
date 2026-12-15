@@ -25,6 +25,8 @@ interface Props {
   onEdit: (groupId: string, patch: Partial<ListingResult>) => void;
   onRenameSku: (groupId: string, sku: string) => void;
   onRetry: (groupId: string) => void;
+  /** Swap the draft with its one spare copy (15 Dec 2026). */
+  onRestorePrevious?: (groupId: string) => void;
   onAddPhotos: (groupId: string, files: FileList | null) => Promise<number>;
   photoLimit: number;
   onPost: (groupId: string) => void;
@@ -228,6 +230,7 @@ export function DraftScreen(p: Props) {
         onEdit={p.onEdit}
         onRenameSku={p.onRenameSku}
         onRetry={p.onRetry}
+        onRestorePrevious={p.onRestorePrevious}
         onAddPhotos={p.onAddPhotos}
         photoLimit={p.photoLimit}
         onWriteWaiting={p.onWriteWaiting}
