@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { del, get, put } from "@vercel/blob";
 import { guardCloudRequest, safeErrorResponse } from "@/lib/api-guard";
 import { blobConfigured, OWNER } from "@/lib/cloud/config";
-import { hashObject, K, redis } from "@/lib/cloud/redis";
+import { fieldsObject, hashObject, K, redis } from "@/lib/cloud/redis";
+import { photoIdsInUse } from "@/lib/cloud-records";
 
 export const dynamic = "force-dynamic";
 
@@ -14,6 +15,10 @@ export const dynamic = "force-dynamic";
 //   GET    ?id=<photo id>                      → the JPEG
 //   DELETE body { keep: [ids] }                → remove photos no record uses
 //                                                any more (older than a week)
+//
+// The clean-up also keeps every photo that any record in the cloud still
+// names (Olya, 15 Dec 2026): a browser that lacks a draft's photos used to
+// send a "keep" list without them, and the cloud threw away the only copy.
 
 const ID_RE = /^[\w\-]{6,80}$/;
 const MAX_BYTES = 4_000_000;
@@ -77,6 +82,9 @@ export async function DELETE(req: NextRequest) {
   try {
     const body = await req.json().catch(() => ({}));
     const keep = new Set<string>(Array.isArray(body?.keep) ? body.keep.map(String) : []);
+    // Whatever the cloud's own records still need is never removed. If they
+    // cannot be read, nothing is removed (the error below answers instead).
+    for (const id of await idsTheRecordsNeed(r)) keep.add(id);
     const stored = hashObject(await r.hgetall(K.photos));
     const weekAgo = Date.now() - 7 * 24 * 60 * 60 * 1000; // a photo just added elsewhere is never taken
     const gone = Object.entries(stored)
@@ -90,4 +98,18 @@ export async function DELETE(req: NextRequest) {
   } catch (e) {
     return safeErrorResponse("cloud/photo:gc", e, "Old photos could not be cleaned up.");
   }
+}
+
+const NEEDS_PHOTOS = (key: string) =>
+  key === "current" || key.startsWith("history:card:") || key.startsWith("history:photo:full:");
+
+/** Every photo id named by the work screen and History records in the cloud. */
+async function idsTheRecordsNeed(r: NonNullable<ReturnType<typeof redis>>): Promise<Set<string>> {
+  const keys = ((await r.hkeys(K.rec)) as unknown[]).map(String).filter(NEEDS_PHOTOS);
+  const records: Record<string, string | null> = {};
+  for (let i = 0; i < keys.length; i += 200) {
+    const batch = keys.slice(i, i + 200);
+    Object.assign(records, fieldsObject(batch, await r.hmget(K.rec, ...batch)));
+  }
+  return photoIdsInUse(records);
 }
