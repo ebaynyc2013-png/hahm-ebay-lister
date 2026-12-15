@@ -24,6 +24,7 @@ import { requestText } from "@/lib/text-dialog";
 import { logMistake } from "@/lib/mistake-log";
 import type { AspectMeta } from "@/lib/ebay/taxonomy";
 import type { ItemGroup, ListingResult, Photo } from "@/lib/types";
+import { canRestorePrevious } from "@/lib/previous-version";
 import { CopyButton } from "./CopyButton";
 import { OtherShopsTags } from "./OtherShopsTags";
 import { useDraftEbay } from "./useDraftEbay";
@@ -62,6 +63,11 @@ interface Props {
   onEdit: (groupId: string, patch: Partial<ListingResult>) => void;
   onRenameSku: (groupId: string, sku: string) => void;
   onRetry: (groupId: string) => void;
+  /**
+   * Re-analyze keeps the draft it replaces as one spare copy; this swaps them
+   * back (Olya, 15 Dec 2026: listings must not get lost if a fix goes wrong).
+   */
+  onRestorePrevious?: (groupId: string) => void;
   onAddPhotos: (groupId: string, files: FileList | null) => Promise<number>;
   photoLimit: number;
   /**
@@ -119,7 +125,7 @@ export function DraftCard(props: Props) {
   return <DraftBody {...props} />;
 }
 
-function DraftBody({ group: g, photoById, accountKey, onGroupEdit, onEdit, onRenameSku, onRetry, onAddPhotos, photoLimit }: Props) {
+function DraftBody({ group: g, photoById, accountKey, onGroupEdit, onEdit, onRenameSku, onRetry, onRestorePrevious, onAddPhotos, photoLimit }: Props) {
   // Photos just added to this item: until she answers, ask whether to
   // re-analyze — a new photo (a tag, a mark) can change the listing.
   const [justAdded, setJustAdded] = useState(0);
@@ -697,8 +703,25 @@ function DraftBody({ group: g, photoById, accountKey, onGroupEdit, onEdit, onRen
 
         <div>
           <button type="button" className="btn btn-reanalyze" onClick={() => onRetry(g.id)}>
-            ↻ Re-analyze selected photos (replaces this draft)
+            ↻ Re-analyze selected photos (this draft is kept as a spare copy)
           </button>
+          {onRestorePrevious && canRestorePrevious(g) && g.previousVersion && (
+            <>
+              <button type="button" className="btn btn-ghost" onClick={() => onRestorePrevious(g.id)}>
+                ↩ Вернуть старую
+              </button>
+              <p className="hint">
+                Spare copy saved{" "}
+                {new Date(g.previousVersion.savedAt).toLocaleString(undefined, {
+                  month: "short",
+                  day: "numeric",
+                  hour: "numeric",
+                  minute: "2-digit",
+                })}
+                . Pressing it brings that version back; this one becomes the spare.
+              </p>
+            </>
+          )}
           {/* Free: noted on a list to fix the rules later (12 Dec 2026). */}
           <button type="button" className="btn btn-ghost btn-mistake" onClick={() => void noteMistake()}>
             ✎ The lister made a mistake

@@ -38,6 +38,8 @@ import { ReviewBoard } from "./ReviewBoard";
 import { DraftScreen } from "./DraftScreen";
 import { PhotoViewer, openOnKey } from "./PhotoViewer";
 import { HistoryPanel } from "./HistoryPanel";
+import { isWritten, itemsScreenGroups, photosWithout, uploadPagePhotos, writtenToMove } from "@/lib/work-screen";
+import { snapshotVersion, swapToPrevious } from "@/lib/previous-version";
 import { BrandMemoryPanel } from "./BrandMemoryPanel";
 import { loadBrandMarks, referencesForAnalysis } from "@/lib/brand-memory";
 import { smallCopiesForRouting } from "@/lib/router-images";
@@ -436,6 +438,42 @@ export default function Home() {
     photosRef.current = photos;
   }, [photos]);
   /**
+   * A new batch is starting ("Sort" or "These photos are one item"): written
+   * drafts go to History and leave the work screen, with their photos (Olya,
+   * 15 Dec 2026: "after the drafts are written, the photos must not stay on
+   * the first page"). A draft leaves only once History holds every one of its
+   * photos; if History cannot save, every draft stays where it is. Returns the
+   * written drafts that stay.
+   */
+  const moveWrittenToHistory = async (): Promise<ItemGroup[]> => {
+    const all = groupsRef.current;
+    const written = all.filter(isWritten);
+    if (!written.length) return [];
+    try {
+      await saveToHistory(all, photosRef.current);
+      const inHistory = new Set(
+        (await historyPhotos(written.flatMap((g) => g.photoIds))).map((p) => p.id),
+      );
+      const { leave, stay } = writtenToMove(all, inHistory);
+      setHistory(await loadHistory());
+      // Last, so the photos and the drafts leave the screen together.
+      setPhotos((prev) => photosWithout(prev, leave, stay));
+      return stay;
+    } catch {
+      setHistoryError(
+        "Could not save to History — device storage may be full. Your written drafts stay on the drafts screen.",
+      );
+      return written;
+    }
+  };
+
+  /** "Вернуть старую": the spare copy comes back, the newer one becomes the spare. */
+  const restorePrevious = (groupId: string) => {
+    if (inFlight.current.has(groupId)) return;
+    setGroups((prev) => prev.map((g) => (g.id === groupId ? swapToPrevious(g) : g)));
+  };
+
+  /**
    * Copy the written cards into History right now, before something replaces
    * or drops them. The autosave does this too, but only once the page has
    * been still for a moment — a quick click onto the next batch beat it.
@@ -530,24 +568,22 @@ export default function Home() {
         return;
       }
       try {
-        const result = await processFiles(
-          files,
-          MAX_PHOTOS - photos.length,
-          resizeImage,
-        );
+        // Room counts only the photos on this page: a written draft's photos
+        // have left it (Olya, 15 Dec 2026).
+        const room = Math.max(0, MAX_PHOTOS - uploadPagePhotos(photos, groups).length);
+        const result = await processFiles(files, room, resizeImage);
         const resized = result.values;
         if (result.errors.length) setError(result.errors.join("; "));
-        setPhotos((prev) =>
-          [...prev, ...resized.map((r) => ({ id: newId(), ...r }))].slice(
-            0,
-            MAX_PHOTOS,
-          ),
-        );
+        // Never cut photos already here: only the new ones are limited.
+        setPhotos((prev) => [
+          ...prev,
+          ...resized.slice(0, room).map((r) => ({ id: newId(), ...r })),
+        ]);
       } catch (e) {
         setError((e as Error).message);
       }
     },
-    [photos.length],
+    [photos, groups],
   );
 
   // Photos added on the draft screen to one item, up to 12 for that item.
@@ -631,7 +667,10 @@ export default function Home() {
 
   // ── Sort ────────────────────────────────────────────────
   const sort = async () => {
-    if (photos.length === 0) return;
+    // Only the photos on the first page: a written draft's photos are never
+    // sorted (and paid for) again (Olya, 15 Dec 2026).
+    const sortable = uploadPagePhotos(photos, groups);
+    if (sortable.length === 0) return;
     setSorting(true);
     setError(null);
     try {
@@ -642,11 +681,11 @@ export default function Home() {
       type RawGroup = { name: string; photoIds: string[] };
       const chunkResults: RawGroup[][] = [];
       const orphanIdsAll: string[] = [];
-      for (let off = 0; off < photos.length; off += SORT_CHUNK) {
-        const chunk = photos.slice(off, off + SORT_CHUNK);
-        if (photos.length > SORT_CHUNK) {
+      for (let off = 0; off < sortable.length; off += SORT_CHUNK) {
+        const chunk = sortable.slice(off, off + SORT_CHUNK);
+        if (sortable.length > SORT_CHUNK) {
           setSortProgress(
-            `Sorting photos ${off + 1}–${off + chunk.length} of ${photos.length}…`,
+            `Sorting photos ${off + 1}–${off + chunk.length} of ${sortable.length}…`,
           );
         }
         const res = await apiPost("/api/sort", {
@@ -686,7 +725,7 @@ export default function Home() {
       merged.forEach((g) => g.photoIds.forEach((id) => assigned.add(id)));
       orphanIdsAll.forEach((id) => assigned.add(id));
       // Any photo the sorter never placed shouldn't vanish — surface it.
-      const leftover = photos
+      const leftover = sortable
         .filter((p) => !assigned.has(p.id))
         .map((p) => p.id);
 
@@ -698,8 +737,8 @@ export default function Home() {
         status: "idle",
       }));
       setSkuStart(skuOffset);
-      keepInHistory();
-      setGroups(nextGroups);
+      const stay = await moveWrittenToHistory();
+      setGroups([...stay, ...nextGroups]);
       setOrphanIds([...orphanIdsAll, ...leftover]);
       setStep("review");
     } catch (e) {
@@ -978,6 +1017,9 @@ export default function Home() {
               ? {
                   ...g,
                   status: "writing",
+                  // The version this one replaces stays as one spare copy
+                  // (Olya, 15 Dec 2026); an older spare is dropped.
+                  previousVersion: g.listing ? snapshotVersion(g) : g.previousVersion,
                   listing: written,
                   // Kept so a later switch of category starts from these.
                   analysisSpecifics: { ...(written?.item_specifics ?? {}) },
@@ -1608,6 +1650,11 @@ export default function Home() {
     }
   };
 
+  // The first page and the items screen show only what is not written yet;
+  // written drafts live on the drafts screen and in History (15 Dec 2026).
+  const upPhotos = useMemo(() => uploadPagePhotos(photos, groups), [photos, groups]);
+  const itemsGroups = useMemo(() => itemsScreenGroups(groups), [groups]);
+  const writtenCount = useMemo(() => groups.filter(isWritten).length, [groups]);
   const usableGroups = useMemo(
     () => groups.filter((g) => g.photoIds.length > 0),
     [groups],
@@ -1762,9 +1809,19 @@ export default function Home() {
               />
             </div>
 
-            {photos.length > 0 && (
+            {writtenCount > 0 && (
+              <p className="field-hint">
+                {writtenCount} written {writtenCount === 1 ? "draft" : "drafts"} and
+                their photos are on the drafts screen and in History, not here.{" "}
+                <button type="button" className="btn btn-ghost" onClick={() => setStep("listings")}>
+                  Open drafts →
+                </button>
+              </p>
+            )}
+
+            {upPhotos.length > 0 && (
               <div className="thumbs" aria-label="Selected photos">
-                {photos.map((p, i) => (
+                {upPhotos.map((p, i) => (
                   <div className="thumb" key={p.id}>
                     {/* Click opens it big, with arrows to the next. */}
                     {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -1790,7 +1847,7 @@ export default function Home() {
               </div>
             )}
             <PhotoViewer
-              photos={photos}
+              photos={upPhotos}
               index={bigPhoto}
               onIndex={setBigPhoto}
               onClose={() => setBigPhoto(null)}
@@ -1804,19 +1861,21 @@ export default function Home() {
               <button
                 type="button"
                 className="btn btn-ghost"
-                disabled={!photos.length || photos.length > 24 || sorting}
+                disabled={!upPhotos.length || upPhotos.length > 24 || sorting}
                 onClick={async () => {
                   const id = newId();
                   const prefix = skuPrefix(binPrefix);
                   const start = await nextSkuIndex(prefix);
-                  keepInHistory();
+                  const ids = upPhotos.map((p) => p.id);
+                  const stay = await moveWrittenToHistory();
                   setSkuStart(start);
                   setGroups([
+                    ...stay,
                     {
                       id,
                       sku: buildSku(prefix, start),
                       name: "Single item",
-                      photoIds: photos.map((p) => p.id),
+                      photoIds: ids,
                       status: "idle",
                     },
                   ]);
@@ -1830,15 +1889,15 @@ export default function Home() {
                 type="button"
                 className="btn btn-primary"
                 onClick={sort}
-                disabled={photos.length === 0 || sorting}
+                disabled={upPhotos.length === 0 || sorting}
               >
                 {sorting ? (
                   <>
                     <span className="spinner" aria-hidden="true" /> Sorting{" "}
-                    {photos.length} photos…
+                    {upPhotos.length} photos…
                   </>
                 ) : (
-                  <>🔀 Sort {photos.length || ""} photos into items</>
+                  <>🔀 Sort {upPhotos.length || ""} photos into items</>
                 )}
               </button>
             </div>
@@ -1866,7 +1925,7 @@ export default function Home() {
 
       {step === "review" && (
         <ReviewBoard
-          groups={groups}
+          groups={itemsGroups}
           orphanIds={orphanIds}
           photoById={photoById}
           onRename={rename}
@@ -1892,6 +1951,7 @@ export default function Home() {
           onGroupEdit={editGroup}
           onRenameSku={renameSku}
           onRetry={retryGroup}
+          onRestorePrevious={restorePrevious}
           onAddPhotos={addPhotosToGroup}
           photoLimit={ITEM_PHOTO_LIMIT}
           onPost={postGroup}
