@@ -9,7 +9,7 @@ import {
   useState,
 } from "react";
 import { loadDraft, saveDraft } from "@/lib/draft-store";
-import { enterCodeForCloud, note, onCloudChanges, onSyncState, startCloudSync, syncNow, syncStateNow, type SyncState } from "@/lib/cloud-sync";
+import { enterCodeForCloud, note, onCloudChanges, onSyncState, photosFromCloud, startCloudSync, syncNow, syncStateNow, type SyncState } from "@/lib/cloud-sync";
 import {
   deleteFromHistory,
   historyPhotos,
@@ -339,9 +339,31 @@ export default function Home() {
     setReturningId(entry.id);
     setHistoryError("");
     try {
-      const back = await historyPhotos(entry.group.photoIds);
+      // Photos first from this computer, then any still missing from the
+      // cloud (Olya, 15 Dec 2026: a draft written in another Chrome came back
+      // here with 0 photos — its photos were only in the cloud).
+      const wanted = [...entry.group.photoIds, ...(entry.group.lostPhotoIds ?? [])];
+      const onScreen = new Set(photosRef.current.map((p) => p.id));
+      const here = await historyPhotos(wanted.filter((id) => !onScreen.has(id)));
+      const found = new Set([...onScreen, ...here.map((p) => p.id)]);
+      const fromCloud = await photosFromCloud(wanted.filter((id) => !found.has(id)));
+      const back = [...here, ...fromCloud];
+      const has = new Set([...found, ...fromCloud.map((p) => p.id)]);
+      // A lost photo that turned up goes back onto the item, in its place.
+      // A photo found nowhere moves to the item's lost photos: it no longer
+      // takes a place out of 12 or stops posting, and its id stays, so the
+      // cloud keeps it and the next "Return to work" looks for it again.
+      const kept = entry.group.photoIds.filter((id) => has.has(id));
+      const lostFound = (entry.group.lostPhotoIds ?? [])
+        .filter((id) => has.has(id) && !kept.includes(id))
+        .slice(0, Math.max(0, ITEM_PHOTO_LIMIT - kept.length));
+      const stillLost = wanted.filter(
+        (id) => !kept.includes(id) && !lostFound.includes(id),
+      );
       const group: ItemGroup = {
         ...entry.group,
+        photoIds: [...kept, ...lostFound],
+        lostPhotoIds: stillLost.length ? [...new Set(stillLost)] : undefined,
         status: entry.group.listing ? "done" : "idle",
         postStatus:
           entry.group.postStatus === "posting" ? "error" : entry.group.postStatus,
@@ -539,7 +561,12 @@ export default function Home() {
       setError("Those didn't look like photos. Use JPG, PNG, or WebP.");
       return 0;
     }
-    const room = Math.max(0, ITEM_PHOTO_LIMIT - group.photoIds.length);
+    // Photos this computer does not have do not take places (Olya, 15 Dec
+    // 2026): they move to the item's lost photos, kept so the cloud never
+    // throws them away, and the new photos take their places.
+    const have = new Set(photosRef.current.map((p) => p.id));
+    const lost = group.photoIds.filter((id) => !have.has(id));
+    const room = Math.max(0, ITEM_PHOTO_LIMIT - (group.photoIds.length - lost.length));
     try {
       const result = await processFiles(files, room, resizeImage);
       const errors = result.errors.map((e) =>
@@ -555,8 +582,13 @@ export default function Home() {
           g.id === groupId
             ? {
                 ...g,
-                photoIds: [...g.photoIds, ...ids],
-                ...(g.analysisPhotoIds ? { analysisPhotoIds: [...g.analysisPhotoIds, ...ids] } : {}),
+                photoIds: [...g.photoIds.filter((id) => !lost.includes(id)), ...ids],
+                ...(lost.length
+                  ? { lostPhotoIds: [...new Set([...(g.lostPhotoIds ?? []), ...lost])] }
+                  : {}),
+                ...(g.analysisPhotoIds
+                  ? { analysisPhotoIds: [...g.analysisPhotoIds.filter((id) => !lost.includes(id)), ...ids] }
+                  : {}),
               }
             : g,
         ),

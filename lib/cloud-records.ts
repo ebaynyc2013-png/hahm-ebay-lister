@@ -152,3 +152,40 @@ export function base64ToBytes(b64: string): Uint8Array {
   for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
   return out;
 }
+
+/**
+ * Every photo id the saved records still need (Olya, 15 Dec 2026: photos must
+ * never vanish from a draft she may come back to). Used by the cloud clean-up,
+ * so a photo is kept as long as ANY record names it — not only when the one
+ * browser running the clean-up happens to hold its copy:
+ *   - every photo a record carries as a reference (work screen, History photos);
+ *   - every photo of an item on the work screen;
+ *   - every photo of a History card not yet on eBay (a published card's full
+ *     photos already live on eBay, and History keeps only its small copies).
+ * Lost photos (lostPhotoIds) count too. Records are given as packed JSON.
+ */
+export function photoIdsInUse(records: Record<string, string | null | undefined>): Set<string> {
+  const ids = new Set<string>();
+  const groupIds = (g: unknown) => {
+    if (!g || typeof g !== "object") return;
+    const x = g as { photoIds?: unknown; lostPhotoIds?: unknown };
+    for (const list of [x.photoIds, x.lostPhotoIds])
+      if (Array.isArray(list)) list.forEach((id) => typeof id === "string" && id && ids.add(id));
+  };
+  for (const [key, json] of Object.entries(records)) {
+    if (!json) continue;
+    let value: unknown;
+    try {
+      value = JSON.parse(json);
+      refsIn(json).forEach((id) => ids.add(id));
+    } catch {
+      continue;
+    }
+    if (key === "current" && isWorkScreen(value)) value.groups.forEach(groupIds);
+    if (key.startsWith("history:card:") && value && typeof value === "object") {
+      const card = value as { published?: boolean; group?: { postStatus?: string } };
+      if (!card.published && card.group?.postStatus !== "posted") groupIds(card.group);
+    }
+  }
+  return ids;
+}

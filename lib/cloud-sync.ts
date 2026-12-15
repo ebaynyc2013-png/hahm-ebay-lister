@@ -21,6 +21,7 @@ import {
   isPhotoRef,
   mergeWorkScreens,
   packRecord,
+  photoIdsInUse,
   refsIn,
   revDeleted,
   revTime,
@@ -436,6 +437,17 @@ async function cleanUpPhotos(): Promise<void> {
   }
   const work = (await readKey(WORK)) as { photos?: { id: string; data?: string }[] } | undefined;
   for (const p of work?.photos ?? []) if (p.data || isPhotoRef(p)) keep.add(p.id);
+  // Every photo a draft here still names, even one this browser has no copy
+  // of (Olya, 15 Dec 2026): the cloud may hold the only copy. The cloud also
+  // checks its own records before removing anything.
+  const cards: Record<string, string> = {};
+  for (const k of await allKeys()) {
+    if (k === WORK || k.startsWith("history:card:")) {
+      const v = await readKey(k);
+      if (v) cards[k] = JSON.stringify(v);
+    }
+  }
+  photoIdsInUse(cards).forEach((id) => keep.add(id));
   const res = await fetch("/api/cloud/photo", {
     method: "DELETE",
     headers: { "Content-Type": "application/json", ...accessHeaders() },
@@ -445,6 +457,37 @@ async function cleanUpPhotos(): Promise<void> {
   for (const id of Object.keys(meta.photos)) if (!keep.has(id)) delete meta.photos[id];
   meta.lastGc = Date.now();
   await writeMeta(meta);
+}
+
+/**
+ * Photos a draft names that this browser does not have, brought from the
+ * cloud (Olya, 15 Dec 2026: a draft came back from History with 0 photos).
+ * Only what the cloud really has comes back; nothing is sent or deleted. When
+ * the cloud is off or a photo is not there, that photo is simply not returned.
+ */
+export async function photosFromCloud(ids: string[]): Promise<Photo[]> {
+  if (!ids.length || state.phase === "off" || state.phase === "needsCode") return [];
+  const got: Photo[] = [];
+  for (const id of ids) {
+    try {
+      got.push(await downloadPhoto({ __photo: 1, id, mediaType: "image/jpeg" }));
+    } catch {
+      /* not in the cloud */
+    }
+  }
+  if (got.length) {
+    // The cloud has these: never send them back again. Written after any
+    // running sync, which shares this bookkeeping.
+    await running?.catch(() => {});
+    try {
+      const meta = await readMeta();
+      got.forEach((p) => (meta.photos[p.id] = 1));
+      await writeMeta(meta);
+    } catch {
+      /* at worst a photo is sent to the cloud once more */
+    }
+  }
+  return got;
 }
 
 // ---------- the loop ----------

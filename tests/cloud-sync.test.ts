@@ -38,6 +38,9 @@ class FakeRedis {
     const m = this.h.get(k);
     return m && m.size ? [...m].flat() : [];
   }
+  async hkeys(k: string) {
+    return [...(this.h.get(k)?.keys() ?? [])];
+  }
   async hget(k: string, f: string) {
     return this.h.get(k)?.get(f) ?? null;
   }

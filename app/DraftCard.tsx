@@ -352,6 +352,11 @@ function DraftBody({ group: g, photoById, accountKey, onGroupEdit, onEdit, onRen
   // looked the same in the list (the seller, 10 Dec 2026).
   const catLabel = (path: string) => path.split(" > ").slice(-2).join(" > ");
   const photos = g.photoIds.map((id) => photoById(id)).filter((p): p is Photo => Boolean(p));
+  // Photos the item had that are not here: lost ones, and any not yet found.
+  const missingPhotos = new Set([
+    ...(g.lostPhotoIds ?? []),
+    ...g.photoIds.filter((id) => !photoById(id)),
+  ]).size;
   const movePhoto = (from: number, to: number) => {
     if (from === to) return;
     const order = photos.map((p) => p.id);
@@ -467,6 +472,17 @@ function DraftBody({ group: g, photoById, accountKey, onGroupEdit, onEdit, onRen
               </button>
             ))}
           </div>
+          {missingPhotos > 0 && (
+            // Olya, 15 Dec 2026: a draft came back with 0 photos and nothing
+            // said why. Now it says so, and how to fix it.
+            <p className="hint photos-missing" role="status">
+              {missingPhotos} photo{missingPhotos > 1 ? "s" : ""} of this listing{" "}
+              {missingPhotos > 1 ? "were" : "was"} not found on this computer or in the cloud. Add{" "}
+              {missingPhotos > 1 ? "them" : "it"} again with + (the empty places are free). If{" "}
+              {missingPhotos > 1 ? "they turn" : "it turns"} up later, ↩ Return to work in History brings{" "}
+              {missingPhotos > 1 ? "them" : "it"} back.
+            </p>
+          )}
           <input
             ref={addInput}
             type="file"

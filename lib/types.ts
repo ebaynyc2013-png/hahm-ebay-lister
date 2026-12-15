@@ -213,6 +213,14 @@ export interface ItemGroup {
   /** The item looked up online after writing (12 Nov 2026). */
   lookup?: import("./product-lookup").ProductLookup;
   photoIds: string[];
+  /**
+   * Photos this item had that were found neither on this computer nor in the
+   * cloud (Olya, 15 Dec 2026: a draft came back from History with 0 photos).
+   * They no longer take places out of 12 or stop posting, but their ids stay
+   * with the item, so the cloud never throws those photos away and "Return to
+   * work" can still bring them back if they turn up.
+   */
+  lostPhotoIds?: string[];
   listing?: ListingResult;
   status: ItemStatus;
   error?: string;
