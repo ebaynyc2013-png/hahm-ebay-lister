@@ -2500,3 +2500,18 @@ input.no-spin::-webkit-inner-spin-button {
   font-size: 0.88rem;
   color: #174732;
 }
+
+/* "Удалить черновик" on the drafts screen (16 Dec 2026). */
+.draft-delete {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 12px 0;
+}
+.btn.danger {
+  color: var(--color-danger);
+}
+.btn.danger:hover:not(:disabled) {
+  background: var(--color-danger-soft);
+  border-color: var(--color-danger);
+}

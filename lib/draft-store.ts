@@ -7,6 +7,8 @@ export interface WorkspaceDraft {
   orphanIds: string[];
   /** Photos erased with "Уже на eBay, стереть всё": never shown again (16 Dec 2026). */
   erasedPhotoIds?: string[];
+  /** Drafts deleted with "Удалить черновик": never come back (16 Dec 2026). */
+  deletedGroupIds?: string[];
   binPrefix: string;
   skuStart: number;
   step: "upload" | "review" | "listings";
