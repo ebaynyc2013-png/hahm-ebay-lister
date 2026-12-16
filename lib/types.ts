@@ -227,6 +227,8 @@ export interface ItemGroup {
    * "Вернуть старую" button (Olya, 15 Dec 2026). See lib/previous-version.ts.
    */
   previousVersion?: import("./previous-version").PreviousVersion;
+  /** Shown on the draft when a new writing failed and the old text stayed (16 Dec 2026). */
+  rewriteNote?: string;
   status: ItemStatus;
   error?: string;
   analysisPhotoIds?: string[];

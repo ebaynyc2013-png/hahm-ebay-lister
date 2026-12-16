@@ -1394,7 +1394,7 @@ export default function Home() {
       setGroups((prev) =>
         prev.map((g) =>
           g.id === groupId
-            ? { ...g, status: "writing", error: undefined, queue: undefined }
+            ? { ...g, status: "writing", error: undefined, queue: undefined, rewriteNote: undefined }
             : g,
         ),
       );
@@ -1416,11 +1416,15 @@ export default function Home() {
         }
         await finishWritten(groupId, data.listing, data.usage ?? [], imgs, routerImages);
       } catch (e) {
+        // A draft that already had text keeps showing it: the failed writing
+        // replaced nothing (Olya, 16 Dec 2026).
         setGroups((prev) =>
           prev.map((g) =>
-            g.id === groupId
-              ? { ...g, status: "error", error: (e as Error).message }
-              : g,
+            g.id !== groupId
+              ? g
+              : g.listing?.title
+                ? { ...g, status: "done", error: undefined, rewriteNote: "Re-analyze не получился. Текст остался прежний." }
+                : { ...g, status: "error", error: (e as Error).message },
           ),
         );
       } finally {
