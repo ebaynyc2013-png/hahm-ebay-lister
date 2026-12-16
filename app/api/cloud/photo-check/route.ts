@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { list } from "@vercel/blob";
+import { get, list } from "@vercel/blob";
 import { guardCloudRequest, safeErrorResponse } from "@/lib/api-guard";
 import { blobConfigured } from "@/lib/cloud/config";
 import { fieldsObject, hashObject, redis } from "@/lib/cloud/redis";
@@ -50,7 +50,32 @@ export async function POST(req: NextRequest) {
       cursor = page.hasMore ? page.cursor : undefined;
     } while (cursor);
 
-    return NextResponse.json({ ok: true, check: checkPhotos(records, stored, uploads) });
+    const check = checkPhotos(records, stored, uploads);
+
+    // Read a few photos back the way the lister does (Olya, 16 Dec): through
+    // the cache, and straight from storage. Only reads; nothing is kept.
+    const readOne = async (id: string, useCache: boolean): Promise<number | string> => {
+      try {
+        const got = await get(`${PREFIX}${id}.jpg`, { access: "private", useCache });
+        if (!got) return "нет";
+        if (got.statusCode !== 200 || !got.stream) return `код ${got.statusCode}`;
+        let n = 0;
+        const reader = got.stream.getReader();
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          n += value?.byteLength ?? 0;
+        }
+        return n;
+      } catch (e) {
+        return `ошибка: ${(e as Error)?.name ?? "?"}`;
+      }
+    };
+    const readTest = [];
+    for (const id of check.readTestIds)
+      readTest.push({ id: id.slice(0, 6), cached: await readOne(id, true), direct: await readOne(id, false) });
+
+    return NextResponse.json({ ok: true, check, readTest });
   } catch (e) {
     return safeErrorResponse("cloud/photo-check", e, "The cloud could not be read.");
   }

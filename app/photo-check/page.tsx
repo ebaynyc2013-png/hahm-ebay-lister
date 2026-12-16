@@ -10,6 +10,7 @@ const date = (ms?: number) => (ms ? new Date(ms).toLocaleDateString("ru-RU") : "
 
 export default function PhotoCheckPage() {
   const [check, setCheck] = useState<PhotoCheck | null>(null);
+  const [readTest, setReadTest] = useState<{ id: string; cached: number | string; direct: number | string }[]>([]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -21,6 +22,7 @@ export default function PhotoCheckPage() {
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data?.ok) throw new Error(data?.error || `Ошибка ${res.status}`);
       setCheck(data.check);
+      setReadTest(Array.isArray(data.readTest) ? data.readTest : []);
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -62,6 +64,7 @@ export default function PhotoCheckPage() {
               <tr><td style={cell}>Из них есть в облаке</td><td style={cell}><b>{w.needsReviewInCloud}</b></td></tr>
               <tr><td style={cell}>Из них принадлежат какой-то карточке</td><td style={cell}><b>{w.needsReviewInACard}</b></td></tr>
               <tr><td style={cell}>Из них облако помнит как загруженные</td><td style={cell}><b>{w.needsReviewEverUploaded}</b></td></tr>
+              <tr><td style={cell}>Из них записаны в облаке как фото рабочего экрана</td><td style={cell}><b>{w.needsReviewInScreenPhotos}</b></td></tr>
             </tbody>
           </table>
 
@@ -89,6 +92,26 @@ export default function PhotoCheckPage() {
                   <td style={cell}>{c.expected}{c.lost ? ` (+${c.lost} потерянных)` : ""}</td>
                   <td style={cell}>{c.inCloud}</td>
                   <td style={cell}>{c.missing}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <h2>4. Пробное чтение фото из облака</h2>
+          <p>Сайт пробует прочитать несколько фото, которые есть в облаке, но не показались. Число — это размер прочитанного фото в байтах.</p>
+          <table style={{ borderCollapse: "collapse", width: "100%" }}>
+            <thead>
+              <tr>
+                <th style={cell}>Фото</th>
+                <th style={cell}>Обычное чтение</th>
+                <th style={cell}>Чтение напрямую</th>
+              </tr>
+            </thead>
+            <tbody>
+              {readTest.map((r, i) => (
+                <tr key={`${r.id}-${i}`}>
+                  <td style={cell}>{i + 1}</td>
+                  <td style={cell}>{typeof r.cached === "number" ? `прочитано (${r.cached})` : r.cached}</td>
+                  <td style={cell}>{typeof r.direct === "number" ? `прочитано (${r.direct})` : r.direct}</td>
                 </tr>
               ))}
             </tbody>

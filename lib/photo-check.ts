@@ -41,10 +41,13 @@ export interface PhotoCheck {
     needsReviewInCloud: number;
     needsReviewInACard: number;
     needsReviewEverUploaded: number;
+    needsReviewInScreenPhotos: number;
   };
   groups: Record<PhotoGroup, { count: number; mb: number }>;
   missingEverUploaded: number;
   missingNeverRecorded: number;
+  /** A few photos the cloud has but a screen showed without a picture: read back as a test. */
+  readTestIds: string[];
 }
 
 interface Group {
@@ -162,7 +165,15 @@ export function checkPhotos(
   const missingIds = [...new Set([...inACard, ...orphans])].filter((x) => !inCloud.has(x));
   const everUploaded = (x: string) => Object.prototype.hasOwnProperty.call(uploads, x);
 
+  // Photos to read back as a test: those of a card that misses some photos,
+  // then a few of Needs review — all ones the cloud does have.
+  const readTestIds = [
+    ...cardList.filter((c) => c.missing > 0 && !c.posted).flatMap((c) => c.photoIds.filter((x) => inCloud.has(x))).slice(0, 3),
+    ...orphans.filter((x) => inCloud.has(x)).slice(0, 2),
+  ];
+
   return {
+    readTestIds,
     cloudPhotos: stored.length,
     cloudMB: mb(stored.reduce((n, p) => n + p.size, 0)),
     cards: cardList
@@ -181,6 +192,7 @@ export function checkPhotos(
       needsReviewInCloud: orphans.filter((x) => inCloud.has(x)).length,
       needsReviewInACard: orphans.filter((x) => inACard.has(x)).length,
       needsReviewEverUploaded: orphans.filter(everUploaded).length,
+      needsReviewInScreenPhotos: orphans.filter((x) => workPhotoIds.includes(x)).length,
     },
     groups,
     missingEverUploaded: missingIds.filter(everUploaded).length,
