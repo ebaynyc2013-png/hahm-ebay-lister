@@ -24,7 +24,7 @@ import { requestText } from "@/lib/text-dialog";
 import { logMistake } from "@/lib/mistake-log";
 import type { AspectMeta } from "@/lib/ebay/taxonomy";
 import type { ItemGroup, ListingResult, Photo } from "@/lib/types";
-import { canRestorePrevious, canShowKeptText, showKeptText } from "@/lib/previous-version";
+import { canRestorePrevious } from "@/lib/previous-version";
 import { CopyButton } from "./CopyButton";
 import { OtherShopsTags } from "./OtherShopsTags";
 import { useDraftEbay } from "./useDraftEbay";
@@ -118,21 +118,6 @@ export function DraftCard(props: Props) {
             <button type="button" className="btn" onClick={() => props.onRetry(group.id)}>
               ↻ Try again
             </button>
-            {canShowKeptText(group) && (
-              <button
-                type="button"
-                className="btn btn-primary"
-                onClick={() => {
-                  const back = showKeptText(group);
-                  props.onGroupEdit(group.id, { status: back.status, error: back.error });
-                }}
-              >
-                ↩ Показать прежний текст
-              </button>
-            )}
-            {canShowKeptText(group) && (
-              <p className="hint">Прежний текст цел. Кнопка вернёт его на экран бесплатно, без ИИ.</p>
-            )}
           </>
         )}
       </div>

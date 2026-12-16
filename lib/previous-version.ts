@@ -67,18 +67,3 @@ export function canRestorePrevious(g: ItemGroup): boolean {
     g.postStatus !== "posting"
   );
 }
-
-/**
- * A writing that failed keeps the text it was meant to replace: the draft
- * just shows the error (Olya, 16 Dec 2026: Re-analyze on a box failed and the
- * draft looked empty). That text can be shown again, free — no AI runs.
- */
-export function canShowKeptText(g: Pick<ItemGroup, "status" | "listing">): boolean {
-  return g.status === "error" && !!g.listing?.title;
-}
-
-/** The draft with its kept text on screen again. */
-export function showKeptText(g: ItemGroup): ItemGroup {
-  if (!canShowKeptText(g)) return g;
-  return { ...g, status: "done", error: undefined };
-}
