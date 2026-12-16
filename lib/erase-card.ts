@@ -60,3 +60,19 @@ export function withoutErased<P extends { id: string }>(
  * mistake (Olya, 16 Dec 2026: "Да, только на Published").
  */
 export const canErase = (card: { published?: boolean }): boolean => card.published === true;
+
+/**
+ * Whether one loose photo — on the first page or in Needs review — may be
+ * erased forever with its × (Olya, 16 Dec 2026: "Нужен такой крестик на
+ * фотографиях, который сотрет эти фотографии навсегда"). Never a photo that an
+ * item on the work screen or a History card still uses: a draft never loses a
+ * photo this way.
+ */
+export function canErasePhoto(
+  id: string,
+  groups: Pick<ItemGroup, "photoIds" | "lostPhotoIds">[],
+  inHistory: ReadonlySet<string>,
+): boolean {
+  if (!id || inHistory.has(id)) return false;
+  return !groups.some((g) => g.photoIds.includes(id) || (g.lostPhotoIds ?? []).includes(id));
+}

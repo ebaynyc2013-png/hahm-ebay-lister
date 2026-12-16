@@ -79,3 +79,29 @@ describe("canErase (only on Published, 16 Dec 2026)", () => {
     expect(canErase({})).toBe(false);
   });
 });
+
+import { canErasePhoto } from "../lib/erase-card";
+
+describe("× on a loose photo erases it forever, never a draft's (Olya, 16 Dec)", () => {
+  const groups = [
+    { photoIds: ["a1", "a2"], lostPhotoIds: ["a9"] },
+    { photoIds: ["b1"] },
+  ];
+  const history = new Set(["h1", "h2"]);
+  it("a photo no item and no History card uses may be erased", () => {
+    expect(canErasePhoto("x1", groups, history)).toBe(true);
+  });
+  it("a photo an item on the work screen uses is never erased", () => {
+    expect(canErasePhoto("a1", groups, history)).toBe(false);
+    expect(canErasePhoto("b1", groups, history)).toBe(false);
+  });
+  it("a lost photo of an item is never erased", () => {
+    expect(canErasePhoto("a9", groups, history)).toBe(false);
+  });
+  it("a photo a History draft uses is never erased", () => {
+    expect(canErasePhoto("h1", groups, history)).toBe(false);
+  });
+  it("an empty id is refused", () => {
+    expect(canErasePhoto("", groups, history)).toBe(false);
+  });
+});

@@ -10,7 +10,8 @@ import {
 } from "react";
 import { loadDraft, saveDraft } from "@/lib/draft-store";
 import { cloudCardPhotoIds, enterCodeForCloud, eraseFromCloud, note, onCloudChanges, onCloudErased, onSyncState, photosFromCloud, startCloudSync, syncNow, syncStateNow, type SyncState } from "@/lib/cloud-sync";
-import { canErase, mergeErased, photosToErase, withoutErased } from "@/lib/erase-card";
+import { canErase, canErasePhoto, mergeErased, photosToErase, withoutErased } from "@/lib/erase-card";
+import { ConfirmWindow } from "./ConfirmWindow";
 import { photosToFetch, putBackFound } from "@/lib/photo-repair";
 import {
   deleteFromHistory,
@@ -198,6 +199,9 @@ export default function Home() {
   // or in Sort (Olya, 16 Dec 2026). Until History is read, Sort waits, so it
   // never sorts (and pays for) a History draft's photos again.
   const [historyReady, setHistoryReady] = useState(false);
+  // The × on a loose photo asks Да / Нет first; then a short note says what happened.
+  const [askErasePhoto, setAskErasePhoto] = useState<string | null>(null);
+  const [photoNote, setPhotoNote] = useState("");
   const historyIds = useMemo(() => historyPhotoIds(history), [history]);
   const [historyError, setHistoryError] = useState("");
   const [returningId, setReturningId] = useState<string>();
@@ -750,8 +754,25 @@ export default function Home() {
     }
   };
 
-  const removePhoto = (id: string) =>
-    setPhotos((prev) => prev.filter((p) => p.id !== id));
+  /**
+   * The × on a loose photo (first page, Needs review) erases it forever: from
+   * this Chrome, from the work screen and, after the next save, from the
+   * lister cloud, so it never comes back (Olya, 16 Dec 2026). A photo a draft
+   * uses — on the work screen or in History — is never erased this way.
+   */
+  const erasePhotoForever = (id: string) => {
+    if (!historyReady || !canErasePhoto(id, groupsRef.current, historyIds)) {
+      setPhotoNote("Это фото есть в черновике, поэтому крестик его не стирает.");
+      return;
+    }
+    const left = withoutErased(new Set([id]), photosRef.current, orphanIdsRef.current, groupsRef.current);
+    setPhotos(left.photos);
+    setOrphanIds(left.orphanIds);
+    setErasedPhotoIds((prev) => mergeErased(prev, [id]));
+    setPhotoNote("Фото стёрто навсегда. Из облака оно сотрётся после следующего сохранения.");
+    note("erase loose photo");
+    eraseFromCloud([id]);
+  };
 
   const onDrop = (e: React.DragEvent) => {
     e.preventDefault();
@@ -1956,8 +1977,9 @@ export default function Home() {
                     />
                     <button
                       type="button"
-                      aria-label="Remove photo"
-                      onClick={() => removePhoto(p.id)}
+                      aria-label="Стереть фото навсегда"
+                      title="Стереть навсегда"
+                      onClick={() => setAskErasePhoto(p.id)}
                     >
                       ✕
                     </button>
@@ -1965,12 +1987,29 @@ export default function Home() {
                 ))}
               </div>
             )}
+            {photoNote && (
+              <p className="field-hint" role="status">
+                {photoNote}
+              </p>
+            )}
             <PhotoViewer
               photos={upPhotos}
               index={bigPhoto}
               onIndex={setBigPhoto}
               onClose={() => setBigPhoto(null)}
             />
+            {askErasePhoto && (
+              <ConfirmWindow
+                question="Стереть это фото навсегда?"
+                detail="Фото сотрётся из листера и из облака. Вернуть его будет нельзя."
+                onYes={() => {
+                  const id = askErasePhoto;
+                  setAskErasePhoto(null);
+                  erasePhotoForever(id);
+                }}
+                onNo={() => setAskErasePhoto(null)}
+              />
+            )}
 
             <div
               className="result-actions"
@@ -2046,6 +2085,8 @@ export default function Home() {
         <ReviewBoard
           groups={itemsGroups}
           orphanIds={reviewOrphans}
+          onErasePhoto={erasePhotoForever}
+          photoNote={photoNote}
           photoById={photoById}
           onRename={rename}
           onRenameSku={renameSku}
