@@ -410,6 +410,18 @@ function DraftBody({ group: g, photoById, accountKey, onGroupEdit, onEdit, onRen
           <span className="df-label">
             Photos · {photos.length} · Click to zoom
           </span>
+          {missingPhotos > 0 && (
+            // Olya, 15 Dec 2026: a draft came back with 0 photos and nothing
+            // said why. Now it says so, and how to fix it — at the top of the
+            // photos, where it is seen (16 Dec 2026).
+            <p className="hint photos-missing" role="status">
+              {missingPhotos} photo{missingPhotos > 1 ? "s" : ""} of this listing{" "}
+              {missingPhotos > 1 ? "were" : "was"} not found on this computer or in the cloud. Add{" "}
+              {missingPhotos > 1 ? "them" : "it"} again with + (the empty places are free). If{" "}
+              {missingPhotos > 1 ? "they turn" : "it turns"} up later, ↩ Return to work in History brings{" "}
+              {missingPhotos > 1 ? "them" : "it"} back.
+            </p>
+          )}
           <div className="photo-row">
             {photos.map((p, i) => (
               <div
@@ -478,17 +490,6 @@ function DraftBody({ group: g, photoById, accountKey, onGroupEdit, onEdit, onRen
               </button>
             ))}
           </div>
-          {missingPhotos > 0 && (
-            // Olya, 15 Dec 2026: a draft came back with 0 photos and nothing
-            // said why. Now it says so, and how to fix it.
-            <p className="hint photos-missing" role="status">
-              {missingPhotos} photo{missingPhotos > 1 ? "s" : ""} of this listing{" "}
-              {missingPhotos > 1 ? "were" : "was"} not found on this computer or in the cloud. Add{" "}
-              {missingPhotos > 1 ? "them" : "it"} again with + (the empty places are free). If{" "}
-              {missingPhotos > 1 ? "they turn" : "it turns"} up later, ↩ Return to work in History brings{" "}
-              {missingPhotos > 1 ? "them" : "it"} back.
-            </p>
-          )}
           <input
             ref={addInput}
             type="file"

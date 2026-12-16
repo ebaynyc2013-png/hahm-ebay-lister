@@ -14,6 +14,7 @@
 // screen, where two copies that both changed are merged (nothing dropped).
 
 import { accessHeaders, apiPost } from "./api-client";
+import { cardPhotoIds, withNamedPhotoRefs } from "./photo-repair";
 import {
   base64ToBytes,
   fingerprint,
@@ -367,7 +368,12 @@ export async function push(onProgress?: (msg: string) => void, pulledFirst = fal
       refetchWork = true;
       continue;
     }
-    const { json, photos: inside } = packRecord(value);
+    const packed = packRecord(value);
+    const inside = packed.photos;
+    // The work screen keeps a pointer to every photo it names, even one this
+    // browser has no copy of (Olya, 16 Dec 2026: the cloud's screen named 44
+    // photos it no longer pointed at, so no browser could fetch them).
+    const json = k === WORK ? withNamedPhotoRefs(packed.json) : packed.json;
     const sig = fingerprint(json);
     if (meta.sigs[k] === sig && meta.revs[k]) continue; // same as the cloud has
     inside.forEach((p, id) => photos.set(id, p));
@@ -488,6 +494,22 @@ export async function photosFromCloud(ids: string[]): Promise<Photo[]> {
     }
   }
   return got;
+}
+
+/**
+ * The photo ids the cloud's copy of a History card names (Olya, 16 Dec 2026):
+ * "Return to work" looks for these too, in case this browser's copy of the
+ * card lists fewer. Reads only; an empty list when the cloud is off or fails.
+ */
+export async function cloudCardPhotoIds(cardId: string): Promise<string[]> {
+  if (!cardId || state.phase === "off" || state.phase === "needsCode") return [];
+  const key = `history:card:${cardId}`;
+  try {
+    const got = (await call({ action: "get", keys: [key] })) as { values?: Record<string, string | null> };
+    return cardPhotoIds(got.values?.[key]);
+  } catch {
+    return [];
+  }
 }
 
 // ---------- the loop ----------

@@ -9,7 +9,8 @@ import {
   useState,
 } from "react";
 import { loadDraft, saveDraft } from "@/lib/draft-store";
-import { enterCodeForCloud, note, onCloudChanges, onSyncState, photosFromCloud, startCloudSync, syncNow, syncStateNow, type SyncState } from "@/lib/cloud-sync";
+import { cloudCardPhotoIds, enterCodeForCloud, note, onCloudChanges, onSyncState, photosFromCloud, startCloudSync, syncNow, syncStateNow, type SyncState } from "@/lib/cloud-sync";
+import { photosToFetch, putBackFound } from "@/lib/photo-repair";
 import {
   deleteFromHistory,
   historyPhotos,
@@ -246,12 +247,44 @@ export default function Home() {
       release();
     };
   }, []);
+  // Photos the screen names but has no picture for — in Needs review or on an
+  // item — are looked for in the cloud by their id (Olya, 16 Dec 2026: 44
+  // photos counted with no pictures, though the cloud held all of them). Each
+  // is looked for once per visit, and again after every sync with the cloud.
+  const triedFromCloud = useRef(new Set<string>());
+  useEffect(() => {
+    if (cloud.phase === "idle") triedFromCloud.current.clear();
+  }, [cloud.phase]);
+  useEffect(() => {
+    if (!restored || readOnly) return;
+    if (cloud.phase !== "idle" && cloud.phase !== "error") return;
+    const want = photosToFetch(
+      photos.map((p) => p.id),
+      groups,
+      orphanIds,
+      triedFromCloud.current,
+    );
+    if (!want.length) return;
+    want.forEach((id) => triedFromCloud.current.add(id));
+    note(`fetch named photos want=${want.length}`);
+    void photosFromCloud(want).then((got) => {
+      note(`fetch named photos got=${got.length}`);
+      if (!got.length) return;
+      setPhotos((prev) => {
+        const have = new Set(prev.map((p) => p.id));
+        return [...prev, ...got.filter((p) => !have.has(p.id))];
+      });
+      setGroups((prev) => putBackFound(prev, new Set(got.map((p) => p.id)), ITEM_PHOTO_LIMIT));
+    });
+  }, [restored, readOnly, cloud.phase, photos, groups, orphanIds]);
+
   // Work from another profile or device arrived after the lister opened:
   // put it on the screen straight away (no reload button for sellers).
   useEffect(
     () =>
       onCloudChanges(() => {
         if (readOnly) return;
+        triedFromCloud.current.clear();
         void (async () => {
           try {
             const d = await loadDraft();
@@ -344,7 +377,15 @@ export default function Home() {
       // Photos first from this computer, then any still missing from the
       // cloud (Olya, 15 Dec 2026: a draft written in another Chrome came back
       // here with 0 photos — its photos were only in the cloud).
-      const wanted = [...entry.group.photoIds, ...(entry.group.lostPhotoIds ?? [])];
+      // The cloud's copy of the card too (Olya, 16 Dec 2026): this browser's
+      // copy may list fewer photos. Photos only the cloud's list names count
+      // as lost ones: they come back if found, in the places still free.
+      const fromCloudList = await cloudCardPhotoIds(entry.id);
+      const extraLost = fromCloudList.filter(
+        (id) => !entry.group.photoIds.includes(id) && !(entry.group.lostPhotoIds ?? []).includes(id),
+      );
+      const lostIds = [...(entry.group.lostPhotoIds ?? []), ...extraLost];
+      const wanted = [...entry.group.photoIds, ...lostIds];
       const onScreen = new Set(photosRef.current.map((p) => p.id));
       const here = await historyPhotos(wanted.filter((id) => !onScreen.has(id)));
       const found = new Set([...onScreen, ...here.map((p) => p.id)]);
@@ -356,7 +397,7 @@ export default function Home() {
       // takes a place out of 12 or stops posting, and its id stays, so the
       // cloud keeps it and the next "Return to work" looks for it again.
       const kept = entry.group.photoIds.filter((id) => has.has(id));
-      const lostFound = (entry.group.lostPhotoIds ?? [])
+      const lostFound = lostIds
         .filter((id) => has.has(id) && !kept.includes(id))
         .slice(0, Math.max(0, ITEM_PHOTO_LIMIT - kept.length));
       const stillLost = wanted.filter(
