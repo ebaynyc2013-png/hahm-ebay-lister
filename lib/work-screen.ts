@@ -24,10 +24,39 @@ export function writtenPhotoIds(groups: ItemGroup[]): Set<string> {
   return ids;
 }
 
-/** The photos the first page shows, and "Sort" sorts: none of a written draft's. */
-export function uploadPagePhotos(photos: Photo[], groups: ItemGroup[]): Photo[] {
+/**
+ * Every photo a History card uses (lost ones too). A card in History is a
+ * written draft as much as one on the drafts screen (Olya, 16 Dec 2026: "the
+ * photos still show on the first page though the drafts are written" — the
+ * scissors and the mirror with the pink stone, whose drafts are in History).
+ */
+export function historyPhotoIds(cards: { group: ItemGroup }[]): Set<string> {
+  const ids = new Set<string>();
+  for (const c of cards) {
+    (c.group.photoIds ?? []).forEach((id) => ids.add(id));
+    (c.group.lostPhotoIds ?? []).forEach((id) => ids.add(id));
+  }
+  return ids;
+}
+
+/**
+ * The photos the first page shows, and "Sort" sorts: none of a written
+ * draft's, wherever the draft is — on the drafts screen or in History.
+ * Nothing is deleted: the photos stay with their draft.
+ */
+export function uploadPagePhotos(
+  photos: Photo[],
+  groups: ItemGroup[],
+  inHistory: Set<string> = new Set(),
+): Photo[] {
   const used = writtenPhotoIds(groups);
+  inHistory.forEach((id) => used.add(id));
   return used.size ? photos.filter((p) => !used.has(p.id)) : photos;
+}
+
+/** The "Needs review" photos the items screen shows: none that a History card uses. */
+export function reviewOrphanIds(orphanIds: string[], inHistory: Set<string>): string[] {
+  return inHistory.size ? orphanIds.filter((id) => !inHistory.has(id)) : orphanIds;
 }
 
 /** The items the items (sort) screen shows: only those not written yet. */

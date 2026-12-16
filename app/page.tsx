@@ -40,7 +40,15 @@ import { ReviewBoard } from "./ReviewBoard";
 import { DraftScreen } from "./DraftScreen";
 import { PhotoViewer, openOnKey } from "./PhotoViewer";
 import { HistoryPanel } from "./HistoryPanel";
-import { isWritten, itemsScreenGroups, photosWithout, uploadPagePhotos, writtenToMove } from "@/lib/work-screen";
+import {
+  historyPhotoIds,
+  isWritten,
+  itemsScreenGroups,
+  photosWithout,
+  reviewOrphanIds,
+  uploadPagePhotos,
+  writtenToMove,
+} from "@/lib/work-screen";
 import { snapshotVersion, swapToPrevious } from "@/lib/previous-version";
 import { BrandMemoryPanel } from "./BrandMemoryPanel";
 import { loadBrandMarks, referencesForAnalysis } from "@/lib/brand-memory";
@@ -186,6 +194,11 @@ export default function Home() {
   const [readOnly, setReadOnly] = useState(false);
   // Written cards kept after they leave the work screen (see history-store).
   const [history, setHistory] = useState<HistoryEntry[]>([]);
+  // Photos of drafts in History never show on the first page, in Needs review
+  // or in Sort (Olya, 16 Dec 2026). Until History is read, Sort waits, so it
+  // never sorts (and pays for) a History draft's photos again.
+  const [historyReady, setHistoryReady] = useState(false);
+  const historyIds = useMemo(() => historyPhotoIds(history), [history]);
   const [historyError, setHistoryError] = useState("");
   const [returningId, setReturningId] = useState<string>();
   const inFlight = useRef(new Set<string>());
@@ -369,7 +382,8 @@ export default function Home() {
     if (!restored || readOnly) return;
     void loadHistory()
       .then(setHistory)
-      .catch(() => setHistoryError("History could not be read on this device."));
+      .catch(() => setHistoryError("History could not be read on this device."))
+      .finally(() => setHistoryReady(true));
   }, [restored, readOnly]);
 
   /**
@@ -670,7 +684,7 @@ export default function Home() {
       try {
         // Room counts only the photos on this page: a written draft's photos
         // have left it (Olya, 15 Dec 2026).
-        const room = Math.max(0, MAX_PHOTOS - uploadPagePhotos(photos, groups).length);
+        const room = Math.max(0, MAX_PHOTOS - uploadPagePhotos(photos, groups, historyIds).length);
         const result = await processFiles(files, room, resizeImage);
         const resized = result.values;
         if (result.errors.length) setError(result.errors.join("; "));
@@ -683,7 +697,7 @@ export default function Home() {
         setError((e as Error).message);
       }
     },
-    [photos, groups],
+    [photos, groups, historyIds],
   );
 
   // Photos added on the draft screen to one item, up to 12 for that item.
@@ -769,7 +783,8 @@ export default function Home() {
   const sort = async () => {
     // Only the photos on the first page: a written draft's photos are never
     // sorted (and paid for) again (Olya, 15 Dec 2026).
-    const sortable = uploadPagePhotos(photos, groups);
+    if (!historyReady) return;
+    const sortable = uploadPagePhotos(photos, groups, historyIds);
     if (sortable.length === 0) return;
     setSorting(true);
     setError(null);
@@ -1752,7 +1767,11 @@ export default function Home() {
 
   // The first page and the items screen show only what is not written yet;
   // written drafts live on the drafts screen and in History (15 Dec 2026).
-  const upPhotos = useMemo(() => uploadPagePhotos(photos, groups), [photos, groups]);
+  const upPhotos = useMemo(
+    () => uploadPagePhotos(photos, groups, historyIds),
+    [photos, groups, historyIds],
+  );
+  const reviewOrphans = useMemo(() => reviewOrphanIds(orphanIds, historyIds), [orphanIds, historyIds]);
   const itemsGroups = useMemo(() => itemsScreenGroups(groups), [groups]);
   const writtenCount = useMemo(() => groups.filter(isWritten).length, [groups]);
   const usableGroups = useMemo(
@@ -1961,7 +1980,7 @@ export default function Home() {
               <button
                 type="button"
                 className="btn btn-ghost"
-                disabled={!upPhotos.length || upPhotos.length > 24 || sorting}
+                disabled={!upPhotos.length || upPhotos.length > 24 || sorting || !historyReady}
                 onClick={async () => {
                   const id = newId();
                   const prefix = skuPrefix(binPrefix);
@@ -1989,7 +2008,7 @@ export default function Home() {
                 type="button"
                 className="btn btn-primary"
                 onClick={sort}
-                disabled={upPhotos.length === 0 || sorting}
+                disabled={upPhotos.length === 0 || sorting || !historyReady}
               >
                 {sorting ? (
                   <>
@@ -2026,7 +2045,7 @@ export default function Home() {
       {step === "review" && (
         <ReviewBoard
           groups={itemsGroups}
-          orphanIds={orphanIds}
+          orphanIds={reviewOrphans}
           photoById={photoById}
           onRename={rename}
           onRenameSku={renameSku}
