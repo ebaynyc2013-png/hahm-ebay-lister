@@ -26,14 +26,18 @@ import { guardApiRequest } from "@/lib/api-guard";
 import {
   parseDraftListing,
   imagesSchema,
-  routerImagesSchema,
   validationMessage,
 } from "@/lib/validation";
 import {
   categoryAspects,
   acceptedConditionIds,
 } from "@/lib/ebay/taxonomy";
-import { selectBestLeafCategory } from "@/lib/ebay/categorySelect";
+import {
+  buildCategoryQueries,
+  categoryCandidates,
+  selectBestLeafCategory,
+} from "@/lib/ebay/categorySelect";
+import { categoryPhotos, categoryPickSchema, reusablePick } from "@/lib/category-pick";
 import { itemKind, rulesFor, sellerRulesSchema } from "@/lib/learn-diff";
 import { rememberedCategoriesSchema } from "@/lib/ebay/categorySelect";
 import {
@@ -68,12 +72,6 @@ import { withDeadline } from "@/lib/network";
 import { collectUsage, currentUsage } from "@/lib/ai-usage";
 export const maxDuration = 180;
 
-/** The small copies when the screen sent them and they are usable; otherwise the full photos. */
-function categoryPhotos(body: { categoryImages?: unknown }, full: ReturnType<typeof imagesSchema.parse>) {
-  if (!full.length) return full;
-  const small = routerImagesSchema.safeParse(body.categoryImages ?? []);
-  return small.success && small.data.length ? small.data : full;
-}
 export async function POST(req: NextRequest) {
   const denied = guardApiRequest(req);
   if (denied) return denied;
@@ -87,16 +85,29 @@ export async function POST(req: NextRequest) {
           const listing = parseDraftListing(body.listing);
           const images =
             body.enrich === true ? imagesSchema.parse(body.images) : [];
+          // The categories she moved this kind of item to before (18 Nov 2026).
+          const remembered =
+            rememberedCategoriesSchema.safeParse(body.categories ?? []).data ?? [];
+          // Chosen while the online search ran (16 Dec 2026); used only when
+          // the search left eBay's candidates as they were.
+          const earlierPick = listing.category_id
+            ? null
+            : await reusablePick(
+                categoryPickSchema.safeParse(body.categoryPick).data,
+                listing,
+                buildCategoryQueries,
+                (l) => categoryCandidates(l, remembered),
+              );
+          const categoryReused = !!earlierPick;
           const categorySelection = listing.category_id
   ? null
-  : await selectBestLeafCategory(
+  : earlierPick ?? await selectBestLeafCategory(
       listing,
       // The small on-screen copies are enough to tell what kind of thing it
       // is; the full photos stay for the item specifics (12 Dec 2026, point 3
       // of the review: about a sixth of the photo cost of this step).
       categoryPhotos(body, images),
-      // The categories she moved this kind of item to before (18 Nov 2026).
-      rememberedCategoriesSchema.safeParse(body.categories ?? []).data ?? [],
+      remembered,
     );
 
 const suggestions = categorySelection?.suggestions ?? [];
@@ -315,6 +326,8 @@ suggestions,
                 : {}),
               issues: validateAspects(aspects, meta),
             },
+            // The choice made during the online search was used (16 Dec 2026).
+            categoryReused,
             usage: currentUsage(),
           });
         } catch (e) {

@@ -14,6 +14,7 @@ export const VERSION_FIELDS = [
   "analysisEvidence",
   "evidencePhotoIds",
   "usage",
+  "timing",
   "preparation",
   "preparationError",
   "comps",

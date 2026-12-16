@@ -30,6 +30,7 @@ import { OtherShopsTags } from "./OtherShopsTags";
 import { useDraftEbay } from "./useDraftEbay";
 import { reviseListing, showCost } from "./reviseClient";
 import { stepCostLines } from "@/lib/usage-steps";
+import { stepTimeLines } from "@/lib/step-times";
 
 const TITLE_LIMIT = 80;
 // Fields eBay calls free text but whose answer is one of eBay's own words.
@@ -774,7 +775,7 @@ function DraftBody({ group: g, photoById, accountKey, onGroupEdit, onEdit, onRen
           <p className="hint warn">Create an inventory location with your real address in eBay before publishing.</p>
         )}
         <details className="df-more">
-          <summary>More: reload policies · market check · AI cost</summary>
+          <summary>More: reload policies · market check · AI cost · time of each step</summary>
           <button type="button" onClick={() => void d.loadOptions()}>
             Reload my eBay policies
           </button>{" "}
@@ -801,6 +802,17 @@ function DraftBody({ group: g, photoById, accountKey, onGroupEdit, onEdit, onRen
               {/* Each step's price (13 Dec 2026). */}
               <ul aria-label="AI cost by step">
                 {stepCostLines(g.usage).map((line) => (
+                  <li key={line}>{line}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {/* How long each step took (Olya, 16 Dec 2026). */}
+          {!!stepTimeLines(g.timing).length && (
+            <div className="hint">
+              <p>Time of each step:</p>
+              <ul aria-label="Time of each step">
+                {stepTimeLines(g.timing).map((line) => (
                   <li key={line}>{line}</li>
                 ))}
               </ul>
