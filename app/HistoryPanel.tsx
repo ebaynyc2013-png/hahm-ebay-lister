@@ -2,6 +2,7 @@
 import { useState } from "react";
 import type { HistoryEntry } from "@/lib/history-store";
 import { ConfirmWindow } from "./ConfirmWindow";
+import { canErase } from "@/lib/erase-card";
 
 interface Props {
   entries: HistoryEntry[];
@@ -18,9 +19,9 @@ interface Props {
 
 /**
  * Cards that have left the work screen. Each one can come back to work with
- * its fields and photos, be deleted from History, or — once the item is on
- * eBay — be erased for good with its photos, here and in the cloud (Olya,
- * 16 Dec 2026). Both ask Да / Нет first in a window that is part of the page
+ * its fields and photos, be deleted from History, or — only a card marked
+ * Published on eBay — be erased for good with its photos, here and in the
+ * cloud (Olya, 16 Dec 2026). Both ask Да / Нет first in a window that is part of the page
  * (a browser confirm() dialog would freeze automated sessions).
  */
 export function HistoryPanel({ entries, busyId, error, onReturn, onDelete, onErase, note }: Props) {
@@ -87,13 +88,17 @@ export function HistoryPanel({ entries, busyId, error, onReturn, onDelete, onEra
                   >
                     {busyId === e.id ? "Returning…" : "↩ Return to work"}
                   </button>
-                  <button
-                    type="button"
-                    className="history-erase"
-                    onClick={() => setAsking({ id: e.id, kind: "erase" })}
-                  >
-                    Уже на eBay, стереть всё
-                  </button>
+                  {/* Only for a card on eBay, so an item not yet posted is
+                      never erased by mistake (Olya, 16 Dec 2026). */}
+                  {canErase(e) && (
+                    <button
+                      type="button"
+                      className="history-erase"
+                      onClick={() => setAsking({ id: e.id, kind: "erase" })}
+                    >
+                      Уже на eBay, стереть всё
+                    </button>
+                  )}
                   <button type="button" onClick={() => setAsking({ id: e.id, kind: "delete" })}>
                     Delete
                   </button>
@@ -118,8 +123,8 @@ export function HistoryPanel({ entries, busyId, error, onReturn, onDelete, onEra
           onYes={() => {
             const { kind } = asking;
             setAsking(null);
-            if (kind === "erase") onErase(askingEntry);
-            else onDelete(askingEntry);
+            if (kind === "erase" && canErase(askingEntry)) onErase(askingEntry);
+            else if (kind === "delete") onDelete(askingEntry);
           }}
           onNo={() => setAsking(null)}
         />

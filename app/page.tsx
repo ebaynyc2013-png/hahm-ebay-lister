@@ -10,7 +10,7 @@ import {
 } from "react";
 import { loadDraft, saveDraft } from "@/lib/draft-store";
 import { cloudCardPhotoIds, enterCodeForCloud, eraseFromCloud, note, onCloudChanges, onCloudErased, onSyncState, photosFromCloud, startCloudSync, syncNow, syncStateNow, type SyncState } from "@/lib/cloud-sync";
-import { mergeErased, photosToErase, withoutErased } from "@/lib/erase-card";
+import { canErase, mergeErased, photosToErase, withoutErased } from "@/lib/erase-card";
 import { photosToFetch, putBackFound } from "@/lib/photo-repair";
 import {
   deleteFromHistory,
@@ -475,6 +475,8 @@ export default function Home() {
    * next save, from the lister cloud. A photo another card or item uses stays.
    */
   const eraseEverywhere = async (entry: HistoryEntry) => {
+    // Only a card on eBay is erased (Olya, 16 Dec 2026: "только на Published").
+    if (!canErase(entry)) return;
     try {
       const others = (await loadHistory()).filter((h) => h.id !== entry.id);
       const work = groupsRef.current.filter((g) => g.id !== entry.id);
