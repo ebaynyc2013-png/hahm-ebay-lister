@@ -53,3 +53,10 @@ export function withoutErased<P extends { id: string }>(
     orphanIds: orphanIds.filter((id) => !erased.has(id) || used.has(id)),
   };
 }
+
+/**
+ * Which History cards get the "Уже на eBay, стереть всё" button: only one
+ * marked Published on eBay, so an item not yet posted is never erased by
+ * mistake (Olya, 16 Dec 2026: "Да, только на Published").
+ */
+export const canErase = (card: { published?: boolean }): boolean => card.published === true;

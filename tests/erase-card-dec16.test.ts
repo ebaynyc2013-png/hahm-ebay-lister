@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ERASED_LIMIT, mergeErased, photosToErase, withoutErased } from "@/lib/erase-card";
+import { canErase, ERASED_LIMIT, mergeErased, photosToErase, withoutErased } from "@/lib/erase-card";
 import { mergeWorkScreens } from "@/lib/cloud-records";
 import type { ItemGroup } from "@/lib/types";
 
@@ -69,5 +69,13 @@ describe("mergeWorkScreens with erased photos", () => {
   it("screens with nothing erased carry no erased list", () => {
     const m = mergeWorkScreens(screen(["b"], 2), screen(["a"], 1)) as Record<string, unknown>;
     expect("erasedPhotoIds" in m).toBe(false);
+  });
+});
+
+describe("canErase (only on Published, 16 Dec 2026)", () => {
+  it("is true only for a card published on eBay", () => {
+    expect(canErase({ published: true })).toBe(true);
+    expect(canErase({ published: false })).toBe(false);
+    expect(canErase({})).toBe(false);
   });
 });
