@@ -250,8 +250,11 @@ export function ReviewBoard({
   onWriteMode,
   onBack,
 }: ReviewBoardProps) {
+  // Only photos that show are counted (Olya, 16 Dec 2026: "Needs review (44)"
+  // showed no pictures). Photos named but not here yet are said apart.
+  const shown = (id: string) => Boolean(photoById(id));
   const totalPhotos =
-    groups.reduce((n, g) => n + g.photoIds.length, 0) + orphanIds.length;
+    groups.reduce((n, g) => n + g.photoIds.filter(shown).length, 0) + orphanIds.filter(shown).length;
   const usableGroups = groups.filter((g) => g.photoIds.length > 0);
   const byMorning = usableGroups.filter((g) => g.writeMode === "morning").length;
   // "Not now" items stay here and are not written (14 Dec 2026).
@@ -259,6 +262,7 @@ export function ReviewBoard({
   const toWrite = usableGroups.length - notNow;
   const [bigOrphan, setBigOrphan] = useState<number | null>(null);
   const orphanPhotos = orphanIds.map(photoById).filter((p): p is Photo => Boolean(p));
+  const orphansNotHere = orphanIds.length - orphanPhotos.length;
 
   return (
     <section className="panel" aria-labelledby="review-heading">
@@ -341,11 +345,18 @@ export function ReviewBoard({
       {orphanIds.length > 0 && (
         <article className="board-item needs-review">
           <header className="board-item-head">
-            <strong>⚠️ Needs review ({orphanIds.length})</strong>
+            <strong>⚠️ Needs review ({orphanPhotos.length})</strong>
             <span style={{ fontSize: "0.82rem", color: "var(--color-ink-faint)" }}>
               These didn&rsquo;t clearly belong to one item — assign each below.
             </span>
           </header>
+          {orphansNotHere > 0 && (
+            <p className="hint photos-missing" role="status">
+              {orphansNotHere} more photo{orphansNotHere > 1 ? "s are" : " is"} not on this computer
+              yet. The lister is looking for {orphansNotHere > 1 ? "them" : "it"} in the cloud; they
+              show here when found.
+            </p>
+          )}
           <div className="board-thumbs">
             <PhotoViewer
               photos={orphanPhotos}
