@@ -15,6 +15,8 @@ export const dynamic = "force-dynamic";
 //   GET    ?id=<photo id>                      → the JPEG
 //   DELETE body { keep: [ids] }                → remove photos no record uses
 //                                                any more (older than a week)
+//   DELETE body { erase: [ids] }               → remove these photos now, unless
+//                                                a record still names one
 //
 // The clean-up also keeps every photo that any record in the cloud still
 // names (Olya, 15 Dec 2026): a browser that lacks a draft's photos used to
@@ -81,6 +83,21 @@ export async function DELETE(req: NextRequest) {
   if (!r) return off();
   try {
     const body = await req.json().catch(() => ({}));
+    // "Уже на eBay, стереть всё" (Olya, 16 Dec 2026): erase these photos now,
+    // not a week later. Still, a photo any record in the cloud names is kept
+    // and listed back, so a draft never loses one.
+    if (Array.isArray(body?.erase)) {
+      const ids = [...new Set((body.erase as unknown[]).map(String).filter((id) => ID_RE.test(id)))].slice(0, 500);
+      const needed = await idsTheRecordsNeed(r);
+      const stored = hashObject(await r.hgetall(K.photos));
+      const kept = ids.filter((id) => needed.has(id));
+      const gone = ids.filter((id) => !needed.has(id) && id in stored);
+      if (gone.length) {
+        await del(gone.map(path));
+        await r.hdel(K.photos, ...gone);
+      }
+      return NextResponse.json({ ok: true, removed: gone.length, kept });
+    }
     const keep = new Set<string>(Array.isArray(body?.keep) ? body.keep.map(String) : []);
     // Whatever the cloud's own records still need is never removed. If they
     // cannot be read, nothing is removed (the error below answers instead).

@@ -5,6 +5,8 @@ export interface WorkspaceDraft {
   photos: Photo[];
   groups: ItemGroup[];
   orphanIds: string[];
+  /** Photos erased with "Уже на eBay, стереть всё": never shown again (16 Dec 2026). */
+  erasedPhotoIds?: string[];
   binPrefix: string;
   skuStart: number;
   step: "upload" | "review" | "listings";

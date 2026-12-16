@@ -504,18 +504,19 @@ test("a written card survives the next batch in History and returns to work", as
   await expect(page.locator(".title-input")).toHaveValue("Canon R5 Camera Body");
   await expect(page.getByRole("region", { name: "History" })).toHaveCount(0);
 
-  // Deleting from History asks first, in the page.
+  // Deleting from History asks Да / Нет first, in a window on the page.
   await page.getByRole("button", { name: "← Back to items" }).click();
   await page.getByRole("button", { name: "← Back to photos" }).click();
   await page.getByRole("button", { name: "These photos are one item" }).click();
   const again = page.getByRole("region", { name: "History" });
   await again.locator("summary").click();
   await again.getByRole("button", { name: "Delete" }).click();
-  await expect(again).toContainText("Delete this card from History for good?");
-  await again.getByRole("button", { name: "Keep it" }).click();
+  const ask = page.getByRole("dialog");
+  await expect(ask).toContainText("Вы точно хотите удалить эту карточку из History?");
+  await ask.getByRole("button", { name: "Нет" }).click();
   await expect(again).toContainText("Canon R5 Camera Body");
   await again.getByRole("button", { name: "Delete" }).click();
-  await again.getByRole("button", { name: "Yes, delete" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Да" }).click();
   await expect(page.getByRole("region", { name: "History" })).toHaveCount(0);
   expect(errors).toEqual([]);
 });
