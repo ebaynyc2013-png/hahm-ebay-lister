@@ -37,6 +37,8 @@ import { getAnalysisModel, getSortModel } from "@/lib/model-preferences";
 import { ANALYSIS_PHOTO_BUDGET, fitPhotosForAnalysis, resizeImage } from "@/lib/resize";
 import { lookupEvidence, lookupFacts, needsLookup, type ProductLookup } from "@/lib/product-lookup";
 import { reviseListing } from "./reviseClient";
+import type { CategoryPick } from "@/lib/category-pick";
+import type { StepTiming } from "@/lib/step-times";
 import { buildSku, nextIndexFromSkus, skuPrefix } from "@/lib/sku";
 import { chunkImagesForUpload } from "@/lib/uploadBatches";
 import { ACCOUNT_CHANGED, EbayConnect } from "./EbayConnect";
@@ -1217,7 +1219,13 @@ export default function Home() {
       usage: NonNullable<ItemGroup["usage"]>,
       imgs: { mediaType: string; data: string }[],
       routerImages: ReturnType<typeof smallCopiesForRouting>,
+      // When the writing started and how long it took (16 Dec 2026).
+      started?: { at: number; writingMs: number } | { queued: true },
     ) => {
+        // How long each step takes, shown on the card (Olya, 16 Dec 2026).
+        const timing: StepTiming =
+          started && "queued" in started ? { queued: true } : started ? { writingMs: started.writingMs } : {};
+        const startedAt = started && "at" in started ? started.at : undefined;
         // That phrase has had its turn; the next listings take others first.
         if (written.style_phrase_id)
           void markPhraseUsed(written.style_phrase_id).catch(() => {});
@@ -1245,10 +1253,41 @@ export default function Home() {
                   preparation: undefined,
                   comps: undefined,
                   compsStatus: "loading",
+                  timing: { ...timing },
                 }
               : g,
           ),
         );
+        // The eBay category is chosen while the online search runs (Olya,
+        // 16 Dec 2026: "шаги одновременно"). Prepare uses this choice only
+        // when the search left eBay's candidate categories as they were;
+        // otherwise it chooses again, as before.
+        let categoryPick:
+          | Promise<{ pick?: CategoryPick; usage: NonNullable<ItemGroup["usage"]>; ms: number }>
+          | undefined;
+        if (needsLookup(written) && !written.category_id) {
+          const pickStarted = Date.now();
+          categoryPick = (async () => {
+            let usage: NonNullable<ItemGroup["usage"]> = [];
+            try {
+              const cr = await apiPost("/api/ebay/category", {
+                listing: written,
+                // The small copies are what the category is chosen from.
+                ...(routerImages?.length ? { categoryImages: routerImages } : { images: imgs }),
+                categories: categoriesFor(await loadCategoryMemory().catch(() => []), written.item_type),
+              });
+              const cd = (await readJson(cr)) as {
+                ok?: boolean;
+                pick?: CategoryPick;
+                usage?: NonNullable<ItemGroup["usage"]>;
+              };
+              usage = cd.usage ?? [];
+              return { pick: cd.ok ? cd.pick : undefined, usage, ms: Date.now() - pickStarted };
+            } catch {
+              return { usage, ms: Date.now() - pickStarted };
+            }
+          })();
+        }
         // Find the item online first (the seller, 12 Nov 2026): its own
         // page on the brand's site or a big store; found facts go into the
         // listing at once, before the eBay fields are prepared from it.
@@ -1257,6 +1296,7 @@ export default function Home() {
         // Its cost goes into the card's total too (13 Nov 2026).
         const lookupUsage: NonNullable<ItemGroup["usage"]> = [];
         // No brand, Unbranded, Handmade: not searched, nothing spent.
+        const searchStarted = Date.now();
         if (!needsLookup(written)) lookup = { status: "skipped" };
         else {
           setGroups((prev) =>
@@ -1285,16 +1325,30 @@ export default function Home() {
           } catch (e) {
             lookup = { status: "error", error: (e as Error).message };
           }
+          timing.searchMs = Date.now() - searchStarted;
         }
         setGroups((prev) =>
           prev.map((g) =>
             g.id === groupId
-              ? { ...g, lookup, listing: lookedUp, usage: [...(g.usage ?? []), ...lookupUsage] }
+              ? { ...g, lookup, listing: lookedUp, usage: [...(g.usage ?? []), ...lookupUsage], timing: { ...timing } }
               : g,
           ),
         );
+        // The category chosen during the search; its cost goes on the card
+        // even when Prepare has to choose again.
+        let pick: CategoryPick | undefined;
+        if (categoryPick) {
+          const r = await categoryPick;
+          pick = r.pick;
+          timing.categoryMs = r.ms;
+          if (r.usage.length)
+            setGroups((prev) =>
+              prev.map((g) => (g.id === groupId ? { ...g, usage: [...(g.usage ?? []), ...r.usage] } : g)),
+            );
+        }
         // Resolve final category/schema before review, never during publication.
         let researchListing = lookedUp;
+        const prepareStarted = Date.now();
         try {
           const pr = await apiPost("/api/ebay/prepare", {
             listing: lookedUp,
@@ -1305,9 +1359,11 @@ export default function Home() {
             // What she taught it (18 Nov 2026).
             rules: rulesToSend(await loadRules().catch(() => [])),
             categories: categoriesFor(await loadCategoryMemory().catch(() => []), lookedUp.item_type),
+            ...(pick ? { categoryPick: pick } : {}),
           });
           const pd = await readJson(pr);
           if (pd.ok) researchListing = pd.listing;
+          if (pick) timing.categoryReused = pd.ok === true && pd.categoryReused === true;
           setGroups((prev) =>
             prev.map((g) =>
               g.id === groupId
@@ -1338,10 +1394,16 @@ export default function Home() {
             ),
           );
         }
+        timing.prepareMs = Date.now() - prepareStarted;
+        if (startedAt !== undefined) timing.totalMs = Date.now() - startedAt;
         // The version the program wrote, kept to compare her corrections
         // with when she posts or saves the card (18 Nov 2026).
         setGroups((prev) =>
-          prev.map((g) => (g.id === groupId && g.listing ? { ...g, learnBase: baselineOf(g.listing) } : g)),
+          prev.map((g) =>
+            g.id === groupId
+              ? { ...g, timing: { ...timing }, ...(g.listing ? { learnBase: baselineOf(g.listing) } : {}) }
+              : g,
+          ),
         );
         // Market price check — advisory and best-effort, so it runs in the
         // background and silently stays hidden if it can't answer.
@@ -1399,6 +1461,7 @@ export default function Home() {
         ),
       );
       try {
+        const writeStarted = Date.now();
         const { imgs, routerImages, body } = await writingInputs(group);
         const res = await apiPost("/api/analyze", body);
         const data = (await readJson(res)) as AnalyzeResponse;
@@ -1414,7 +1477,10 @@ export default function Home() {
             );
           throw new Error(data.error || "Could not write this listing.");
         }
-        await finishWritten(groupId, data.listing, data.usage ?? [], imgs, routerImages);
+        await finishWritten(groupId, data.listing, data.usage ?? [], imgs, routerImages, {
+          at: writeStarted,
+          writingMs: Date.now() - writeStarted,
+        });
       } catch (e) {
         // A draft that already had text keeps showing it: the failed writing
         // replaced nothing (Olya, 16 Dec 2026).
@@ -1561,7 +1627,9 @@ export default function Home() {
           void (async () => {
             try {
               const { imgs, routerImages } = await writingInputs(g);
-              await finishWritten(g.id, listing, [...(g.usage ?? []), ...(r.usage ?? [])], imgs, routerImages);
+              await finishWritten(g.id, listing, [...(g.usage ?? []), ...(r.usage ?? [])], imgs, routerImages, {
+                queued: true,
+              });
             } catch (e) {
               setGroups((prev) =>
                 prev.map((x) =>

@@ -8,6 +8,7 @@ import { apiPost } from "@/lib/api-client";
 import { draftIssues } from "@/lib/client-review";
 import { gradeChange, gradeForEbayCondition } from "@/lib/condition-sync";
 import { stepCostLines } from "@/lib/usage-steps";
+import { stepTimeLines } from "@/lib/step-times";
 // Fields eBay calls free text but whose answer is one of eBay's own words.
 const PICK_FROM_LIST = new Set(["size", "garment care"]);
 interface Props {
@@ -593,6 +594,13 @@ export function DraftControls({ group: g, photoById, onGroupEdit, accountKey = 0
       {!!g.usage?.length && (
         <ul aria-label="AI cost by step">
           {stepCostLines(g.usage).map((line) => (
+            <li key={line}>{line}</li>
+          ))}
+        </ul>
+      )}
+      {!!stepTimeLines(g.timing).length && (
+        <ul aria-label="Time of each step">
+          {stepTimeLines(g.timing).map((line) => (
             <li key={line}>{line}</li>
           ))}
         </ul>

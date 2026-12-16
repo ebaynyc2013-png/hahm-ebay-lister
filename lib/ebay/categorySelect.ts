@@ -91,7 +91,7 @@ function clean(value: unknown, max = 160): string {
   return String(value ?? "").trim().slice(0, max);
 }
 
-function buildCategoryQueries(listing: ListingResult): string[] {
+export function buildCategoryQueries(listing: ListingResult): string[] {
   const brandAndType = [listing.brand, listing.item_type]
     .map((v) => clean(v, 80))
     .filter(Boolean)
@@ -196,11 +196,16 @@ export function cleanAlternatives(
   return out;
 }
 
-export async function selectBestLeafCategory(
+/**
+ * The real eBay leaf categories the AI chooses among, from eBay's own
+ * category search (free, no AI). The same listing always gives the same list,
+ * so a pick made earlier from the same list still holds (Olya, 16 Dec 2026:
+ * the category is chosen while the online search runs).
+ */
+export async function categoryCandidates(
   listing: ListingResult,
-  images: WireImage[],
   remembered: readonly RememberedCategory[] = [],
-): Promise<CategorySelection> {
+): Promise<CategorySuggestion[]> {
   const queries = buildCategoryQueries(listing);
 
   if (!queries.length) {
@@ -222,6 +227,15 @@ export async function selectBestLeafCategory(
       "eBay Taxonomy did not return a usable leaf category for this item.",
     );
   }
+  return suggestions;
+}
+
+export async function selectBestLeafCategory(
+  listing: ListingResult,
+  images: WireImage[],
+  remembered: readonly RememberedCategory[] = [],
+): Promise<CategorySelection> {
+  const suggestions = await categoryCandidates(listing, remembered);
 
   const candidateMeta = await Promise.all(
     suggestions.map(async (suggestion) => ({

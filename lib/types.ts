@@ -243,6 +243,8 @@ export interface ItemGroup {
   preparation?: PreparedCategory;
   preparationError?: string;
   usage?: AiUsage[];
+  /** How long each step of the last writing took (Olya, 16 Dec 2026). */
+  timing?: import("./step-times").StepTiming;
   compsStatus?: "loading" | "unavailable" | "ready" | "stale";
   shipping?: Partial<ShippingSelection>;
   imageUrls?: string[];
