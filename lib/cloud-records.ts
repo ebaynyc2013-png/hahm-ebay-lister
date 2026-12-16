@@ -10,6 +10,7 @@
 // the eBay-size copy stands in for them.
 
 import type { ItemGroup, Photo } from "./types";
+import { mergeErased } from "./erase-card";
 
 export interface PhotoRef {
   __photo: 1;
@@ -132,7 +133,17 @@ export function mergeWorkScreens(local: unknown, remote: unknown): unknown {
   const groups = new Map<string, ItemGroup>();
   for (const g of [...older.groups, ...newer.groups]) groups.set(g.id, g);
   const used = new Set([...groups.values()].flatMap((g) => g.photoIds));
-  const orphans = new Set([...older.orphanIds, ...newer.orphanIds].filter((id) => !used.has(id)));
+  // Photos erased on either screen ("Уже на eBay, стереть всё", 16 Dec 2026)
+  // stay erased: they never come back to Needs review from the other screen.
+  const erasedList = mergeErased(
+    older.erasedPhotoIds as string[] | undefined,
+    newer.erasedPhotoIds as string[] | undefined,
+  );
+  const erased = new Set(erasedList);
+  for (const id of [...photos.keys()]) if (erased.has(id) && !used.has(id)) photos.delete(id);
+  const orphans = new Set(
+    [...older.orphanIds, ...newer.orphanIds].filter((id) => !used.has(id) && !erased.has(id)),
+  );
   // Two screens on different steps: show the cards when either had cards.
   const step = [older.step, newer.step].includes("listings") ? "listings" : newer.step;
   return {
@@ -140,6 +151,7 @@ export function mergeWorkScreens(local: unknown, remote: unknown): unknown {
     photos: [...photos.values()],
     groups: [...groups.values()],
     orphanIds: [...orphans],
+    ...(erasedList.length ? { erasedPhotoIds: erasedList } : {}),
     step,
     updatedAt: Math.max(older.updatedAt ?? 0, newer.updatedAt ?? 0),
   };

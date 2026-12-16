@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import type { HistoryEntry } from "@/lib/history-store";
+import { ConfirmWindow } from "./ConfirmWindow";
 
 interface Props {
   entries: HistoryEntry[];
@@ -9,16 +10,23 @@ interface Props {
   error?: string;
   onReturn: (entry: HistoryEntry) => void;
   onDelete: (entry: HistoryEntry) => void;
+  /** "Уже на eBay, стереть всё": the card and its photos, here and in the cloud. */
+  onErase: (entry: HistoryEntry) => void;
+  /** A line about what was just erased. */
+  note?: string;
 }
 
 /**
  * Cards that have left the work screen. Each one can come back to work with
- * its fields and photos, or be removed for good after a second, in-page
- * confirmation (a browser confirm() dialog would freeze automated sessions).
+ * its fields and photos, be deleted from History, or — once the item is on
+ * eBay — be erased for good with its photos, here and in the cloud (Olya,
+ * 16 Dec 2026). Both ask Да / Нет first in a window that is part of the page
+ * (a browser confirm() dialog would freeze automated sessions).
  */
-export function HistoryPanel({ entries, busyId, error, onReturn, onDelete }: Props) {
-  const [confirming, setConfirming] = useState<string | null>(null);
-  if (!entries.length && !error) return null;
+export function HistoryPanel({ entries, busyId, error, onReturn, onDelete, onErase, note }: Props) {
+  const [asking, setAsking] = useState<{ id: string; kind: "delete" | "erase" } | null>(null);
+  if (!entries.length && !error && !note) return null;
+  const askingEntry = asking ? entries.find((e) => e.id === asking.id) : undefined;
   return (
     <section className="history-panel" aria-label="History">
       <details>
@@ -31,6 +39,7 @@ export function HistoryPanel({ entries, busyId, error, onReturn, onDelete }: Pro
           the work screen. Cards not yet on eBay keep their full photos, so you
           can return them to work, finish and publish them.
         </p>
+        {note && <p className="history-note" role="status">{note}</p>}
         {error && (
           <p className="history-error" role="alert">
             {error}
@@ -69,43 +78,52 @@ export function HistoryPanel({ entries, busyId, error, onReturn, onDelete }: Pro
                   {" · saved "}
                   {new Date(e.savedAt).toLocaleString()}
                 </span>
-                {confirming === e.id ? (
-                  <span className="history-actions">
-                    <span>Delete this card from History for good?</span>
-                    <button
-                      type="button"
-                      className="history-danger"
-                      onClick={() => {
-                        setConfirming(null);
-                        onDelete(e);
-                      }}
-                    >
-                      Yes, delete
-                    </button>
-                    <button type="button" onClick={() => setConfirming(null)}>
-                      Keep it
-                    </button>
-                  </span>
-                ) : (
-                  <span className="history-actions">
-                    <button
-                      type="button"
-                      className="history-return"
-                      disabled={busyId === e.id}
-                      onClick={() => onReturn(e)}
-                    >
-                      {busyId === e.id ? "Returning…" : "↩ Return to work"}
-                    </button>
-                    <button type="button" onClick={() => setConfirming(e.id)}>
-                      Delete
-                    </button>
-                  </span>
-                )}
+                <span className="history-actions">
+                  <button
+                    type="button"
+                    className="history-return"
+                    disabled={busyId === e.id}
+                    onClick={() => onReturn(e)}
+                  >
+                    {busyId === e.id ? "Returning…" : "↩ Return to work"}
+                  </button>
+                  <button
+                    type="button"
+                    className="history-erase"
+                    onClick={() => setAsking({ id: e.id, kind: "erase" })}
+                  >
+                    Уже на eBay, стереть всё
+                  </button>
+                  <button type="button" onClick={() => setAsking({ id: e.id, kind: "delete" })}>
+                    Delete
+                  </button>
+                </span>
               </div>
             </li>
           ))}
         </ul>
       </details>
+      {asking && askingEntry && (
+        <ConfirmWindow
+          question={
+            asking.kind === "erase"
+              ? "Вы точно хотите это стереть навсегда?"
+              : "Вы точно хотите удалить эту карточку из History?"
+          }
+          detail={
+            asking.kind === "erase"
+              ? `«${askingEntry.group.listing?.title || askingEntry.group.name}»: описание и фото сотрутся из листера и из облака. Вернуть их будет нельзя.`
+              : `«${askingEntry.group.listing?.title || askingEntry.group.name}»`
+          }
+          onYes={() => {
+            const { kind } = asking;
+            setAsking(null);
+            if (kind === "erase") onErase(askingEntry);
+            else onDelete(askingEntry);
+          }}
+          onNo={() => setAsking(null)}
+        />
+      )}
     </section>
   );
 }

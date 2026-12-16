@@ -9,7 +9,8 @@ import {
   useState,
 } from "react";
 import { loadDraft, saveDraft } from "@/lib/draft-store";
-import { cloudCardPhotoIds, enterCodeForCloud, note, onCloudChanges, onSyncState, photosFromCloud, startCloudSync, syncNow, syncStateNow, type SyncState } from "@/lib/cloud-sync";
+import { cloudCardPhotoIds, enterCodeForCloud, eraseFromCloud, note, onCloudChanges, onCloudErased, onSyncState, photosFromCloud, startCloudSync, syncNow, syncStateNow, type SyncState } from "@/lib/cloud-sync";
+import { mergeErased, photosToErase, withoutErased } from "@/lib/erase-card";
 import { photosToFetch, putBackFound } from "@/lib/photo-repair";
 import {
   deleteFromHistory,
@@ -151,6 +152,9 @@ export default function Home() {
   const [groups, setGroups] = useState<ItemGroup[]>([]);
   const originalListingsRef = useRef<Record<string, ListingResult>>({});
   const [orphanIds, setOrphanIds] = useState<string[]>([]);
+  // Photos erased with "Уже на eBay, стереть всё" (16 Dec 2026): never shown again.
+  const [erasedPhotoIds, setErasedPhotoIds] = useState<string[]>([]);
+  const [historyNote, setHistoryNote] = useState("");
   const [dragging, setDragging] = useState(false);
   // The photo shown big on the photo screen (Olya, 13 Dec 2026).
   const [bigPhoto, setBigPhoto] = useState<number | null>(null);
@@ -208,6 +212,7 @@ export default function Home() {
           setPhotos(d.photos);
           setGroups(d.groups);
           setOrphanIds(d.orphanIds);
+          setErasedPhotoIds(d.erasedPhotoIds ?? []);
           setBinPrefix(d.binPrefix);
           setSkuStart(d.skuStart);
           setStep(d.step);
@@ -293,6 +298,7 @@ export default function Home() {
               setPhotos(d.photos);
               setGroups(d.groups);
               setOrphanIds(d.orphanIds);
+              setErasedPhotoIds(d.erasedPhotoIds ?? []);
               setBinPrefix(d.binPrefix);
               setSkuStart(d.skuStart);
               setStep(d.step);
@@ -316,6 +322,7 @@ export default function Home() {
         photos,
         groups,
         orphanIds,
+        ...(erasedPhotoIds.length ? { erasedPhotoIds } : {}),
         binPrefix,
         skuStart,
         step,
@@ -351,6 +358,7 @@ export default function Home() {
     photos,
     groups,
     orphanIds,
+    erasedPhotoIds,
     binPrefix,
     skuStart,
     step,
@@ -460,6 +468,51 @@ export default function Home() {
     }
   };
 
+  /**
+   * "Уже на eBay, стереть всё" (Olya, 16 Dec 2026): the card, its description
+   * and every photo only it uses are erased for good — from History, from the
+   * work screen (its photos do not come back to the first page) and, after the
+   * next save, from the lister cloud. A photo another card or item uses stays.
+   */
+  const eraseEverywhere = async (entry: HistoryEntry) => {
+    try {
+      const others = (await loadHistory()).filter((h) => h.id !== entry.id);
+      const work = groupsRef.current.filter((g) => g.id !== entry.id);
+      const ids = photosToErase(entry, others, work);
+      const gone = new Set(ids);
+      await deleteFromHistory(entry.id);
+      const left = withoutErased(gone, photosRef.current, orphanIdsRef.current, work);
+      setGroups(work);
+      setPhotos(left.photos);
+      setOrphanIds(left.orphanIds);
+      setErasedPhotoIds((prev) => mergeErased(prev, ids));
+      setHistory(await loadHistory());
+      setHistoryError("");
+      const title = entry.group.listing?.title || entry.group.name;
+      setHistoryNote(
+        ids.length
+          ? `Стёрто навсегда: «${title}». Фото (${ids.length}) стираются и из облака.`
+          : `Стёрто навсегда: «${title}».`,
+      );
+      note(`erase card photos=${ids.length}`);
+      eraseFromCloud(ids);
+    } catch (e) {
+      setHistoryError((e as Error).message);
+    }
+  };
+  useEffect(
+    () =>
+      onCloudErased(({ removed, waiting }) => {
+        if (!removed && !waiting) return;
+        setHistoryNote(
+          waiting
+            ? `Из облака стёрто фото: ${removed}. Ещё ${waiting} сотрутся после следующего сохранения.`
+            : `Из облака стёрто фото: ${removed}. Место в облаке освободилось.`,
+        );
+      }),
+    [],
+  );
+
   const removeFromHistory = async (entry: HistoryEntry) => {
     try {
       await deleteFromHistory(entry.id);
@@ -478,6 +531,10 @@ export default function Home() {
   useEffect(() => {
     photosRef.current = photos;
   }, [photos]);
+  const orphanIdsRef = useRef(orphanIds);
+  useEffect(() => {
+    orphanIdsRef.current = orphanIds;
+  }, [orphanIds]);
   /**
    * A new batch is starting ("Sort" or "These photos are one item"): written
    * drafts go to History and leave the work screen, with their photos (Olya,
@@ -2024,6 +2081,8 @@ export default function Home() {
         error={historyError}
         onReturn={(e) => void returnToWork(e)}
         onDelete={(e) => void removeFromHistory(e)}
+        onErase={(e) => void eraseEverywhere(e)}
+        note={historyNote}
       />
 
       <BrandMemoryPanel />

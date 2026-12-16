@@ -2416,3 +2416,65 @@ input.no-spin::-webkit-inner-spin-button {
   color: var(--green);
   font-weight: bold;
 }
+
+/* Да / Нет window before anything is removed (Olya, 16 Dec 2026). */
+.confirm-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(0, 0, 0, 0.45);
+}
+.confirm-window {
+  max-width: 420px;
+  width: 100%;
+  padding: 20px 22px;
+  border-radius: 12px;
+  background: white;
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.3);
+}
+.confirm-question {
+  margin: 0 0 8px;
+  font-size: 1.1rem;
+  font-weight: 600;
+}
+.confirm-detail {
+  margin: 0 0 12px;
+  font-size: 0.92rem;
+  color: var(--color-ink-soft);
+}
+.confirm-buttons {
+  display: flex;
+  gap: 12px;
+  justify-content: flex-end;
+  margin-top: 12px;
+}
+.confirm-buttons button {
+  min-width: 90px;
+  padding: 8px 16px;
+  border-radius: 8px;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.confirm-yes {
+  border: 1px solid var(--color-danger);
+  background: var(--color-danger-soft);
+  color: var(--color-danger);
+}
+.confirm-no {
+  border: 1px solid #174732;
+  background: #174732;
+  color: white;
+}
+.history-actions button.history-erase {
+  border-color: var(--color-danger);
+  color: var(--color-danger);
+}
+.history-note {
+  font-size: 0.88rem;
+  color: #174732;
+}

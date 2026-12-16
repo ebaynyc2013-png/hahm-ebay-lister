@@ -4,6 +4,7 @@ import { useState } from "react";
 import type { ItemGroup, Photo } from "@/lib/types";
 import type { WriteMode } from "@/lib/write-queue";
 import { PhotoViewer, openOnKey } from "./PhotoViewer";
+import { ConfirmWindow } from "./ConfirmWindow";
 
 interface ReviewBoardProps {
   groups: ItemGroup[];
@@ -250,6 +251,8 @@ export function ReviewBoard({
   onWriteMode,
   onBack,
 }: ReviewBoardProps) {
+  // Delete asks Да / Нет first (Olya, 16 Dec 2026: "if I press Delete by mistake").
+  const [deleting, setDeleting] = useState<ItemGroup | null>(null);
   // Only photos that show are counted (Olya, 16 Dec 2026: "Needs review (44)"
   // showed no pictures). Photos named but not here yet are said apart.
   const shown = (id: string) => Boolean(photoById(id));
@@ -301,7 +304,7 @@ export function ReviewBoard({
                 type="button"
                 className="btn-ghost danger"
                 aria-label={`Delete ${group.name}`}
-                onClick={() => onDeleteGroup(group.id)}
+                onClick={() => setDeleting(group)}
               >
                 Delete
               </button>
@@ -401,6 +404,18 @@ export function ReviewBoard({
           {notNow ? ` · ${notNow} not now` : ""}
         </button>
       </div>
+      {deleting && (
+        <ConfirmWindow
+          question="Вы точно хотите удалить эту вещь?"
+          detail={`«${deleting.name}». Её фото вернутся на первую страницу, в Needs review.`}
+          onYes={() => {
+            const id = deleting.id;
+            setDeleting(null);
+            onDeleteGroup(id);
+          }}
+          onNo={() => setDeleting(null)}
+        />
+      )}
     </section>
   );
 }

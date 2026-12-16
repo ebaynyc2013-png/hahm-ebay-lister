@@ -543,6 +543,8 @@ function run(withPull = false): Promise<void> {
         }
         set({ phase: "pushing", message: "Saving to the cloud…" });
         await push((m) => set({ message: m }));
+        // After the records no longer name them: erase photos the seller erased.
+        await erasePending().catch(() => {});
         // Only right after a pull: this browser then knows every photo in use.
         if (pulling) await cleanUpPhotos().catch(() => {});
         set({ phase: "idle", message: "Saved in the cloud" });
@@ -624,6 +626,92 @@ export async function startCloudSync(
 export async function enterCodeForCloud(): Promise<void> {
   const res = await apiPost("/api/cloud/records", { action: "status" });
   if (res.ok) location.reload();
+}
+
+// ── "Уже на eBay, стереть всё" (Olya, 16 Dec 2026) ─────────
+// Photos the seller erased wait here (kept across a closed tab) until the
+// cloud has the records without them; then the cloud erases them. One that a
+// record in the cloud still names (another Chrome not caught up yet) is kept
+// and tried again after the next save, for up to two weeks.
+const ERASE_KEY = "listing-writer:cloud-erase";
+const ERASE_DAYS = 14;
+type EraseQueue = Record<string, number>; // photo id → when it was erased
+
+function readErase(): EraseQueue {
+  try {
+    return JSON.parse(localStorage.getItem(ERASE_KEY) || "{}") as EraseQueue;
+  } catch {
+    return {};
+  }
+}
+function writeErase(q: EraseQueue): void {
+  try {
+    if (Object.keys(q).length) localStorage.setItem(ERASE_KEY, JSON.stringify(q));
+    else localStorage.removeItem(ERASE_KEY);
+  } catch {
+    /* storage blocked: the clean-up removes them within a week */
+  }
+}
+
+export interface EraseResult {
+  /** Photos erased from the cloud just now. */
+  removed: number;
+  /** Photos still waiting (another draft or Chrome still names them). */
+  waiting: number;
+}
+const eraseWatchers = new Set<(r: EraseResult) => void>();
+/** Told each time the cloud erased photos, or kept some for later. */
+export function onCloudErased(fn: (r: EraseResult) => void): () => void {
+  eraseWatchers.add(fn);
+  return () => eraseWatchers.delete(fn);
+}
+
+async function erasePending(): Promise<void> {
+  const q = readErase();
+  const cutoff = Date.now() - ERASE_DAYS * 24 * 60 * 60 * 1000;
+  for (const [id, at] of Object.entries(q)) if (at < cutoff) delete q[id];
+  const ids = Object.keys(q);
+  if (!ids.length) {
+    writeErase(q);
+    return;
+  }
+  const meta = await readMeta();
+  let removed = 0;
+  const kept = new Set<string>();
+  for (let i = 0; i < ids.length; i += 500) {
+    const batch = ids.slice(i, i + 500);
+    const res = await fetch("/api/cloud/photo", {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json", ...accessHeaders() },
+      body: JSON.stringify({ erase: batch }),
+    });
+    if (!res.ok) return; // nothing changes here: tried again after the next save
+    const d = (await res.json()) as { removed?: number; kept?: string[] };
+    removed += d.removed ?? 0;
+    (d.kept ?? []).forEach((id) => kept.add(id));
+  }
+  for (const id of ids) {
+    if (kept.has(id)) continue;
+    delete q[id];
+    delete meta.photos[id];
+  }
+  writeErase(q);
+  await writeMeta(meta);
+  note(`erase photos removed=${removed} waiting=${kept.size}`);
+  eraseWatchers.forEach((fn) => fn({ removed, waiting: kept.size }));
+}
+
+/**
+ * Erase these photos from the cloud as soon as the cloud has the records
+ * without them (the next save, a few seconds later).
+ */
+export function eraseFromCloud(ids: string[]): void {
+  if (!ids.length) return;
+  const q = readErase();
+  const now = Date.now();
+  ids.forEach((id) => (q[id] = q[id] ?? now));
+  writeErase(q);
+  if (started) void run(false);
 }
 
 /** "Sync now" from the screen. */
