@@ -37,8 +37,15 @@ export async function openDb(): Promise<IDBDatabase> {
  * back to waiting — its answer is kept there for 29 days, so nothing is lost;
  * one that was still being put into the queue is written again (18 Nov 2026).
  */
-export function restoredStatus(g: Pick<ItemGroup, "status" | "queue">): ItemGroup["status"] {
-  if (g.status === "writing") return g.queue ? "queued" : "idle";
+export function restoredStatus(
+  g: Pick<ItemGroup, "status" | "queue"> & Partial<Pick<ItemGroup, "listing">>,
+): ItemGroup["status"] {
+  // A writing that failed never replaced the text: the draft shows that text
+  // again, not the error (Olya, 16 Dec 2026: "мне нужно, чтобы вернулись мои
+  // листинги" — a failed Re-analyze hid her box's listing).
+  if (g.status === "writing" && g.queue) return "queued";
+  if (g.listing?.title && (g.status === "error" || g.status === "writing")) return "done";
+  if (g.status === "writing") return "idle";
   if (g.status === "queued" && !g.queue) return "idle";
   return g.status;
 }
@@ -67,6 +74,7 @@ export async function loadDraft(): Promise<WorkspaceDraft | null> {
         d.groups = d.groups.map((g: ItemGroup) => ({
           ...g,
           status: restoredStatus(g),
+          error: restoredStatus(g) === "done" ? undefined : g.error,
           postStatus: g.postStatus === "posting" ? "error" : g.postStatus,
           postError:
             g.postStatus === "posting"

@@ -706,6 +706,7 @@ function DraftBody({ group: g, photoById, accountKey, onGroupEdit, onEdit, onRen
           <button type="button" className="btn btn-reanalyze" onClick={() => onRetry(g.id)}>
             ↻ Re-analyze selected photos (this draft is kept as a spare copy)
           </button>
+          {g.rewriteNote && <p className="hint warn">{g.rewriteNote}</p>}
           {onRestorePrevious && canRestorePrevious(g) && g.previousVersion && (
             <>
               <button type="button" className="btn btn-ghost" onClick={() => onRestorePrevious(g.id)}>
