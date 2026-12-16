@@ -22,6 +22,10 @@ interface ReviewBoardProps {
   onAddGroup: () => void;
   onWriteAll: () => void;
   onBack: () => void;
+  /** Erase a loose (Needs review) photo forever; the page checks no draft uses it. */
+  onErasePhoto?: (photoId: string) => void;
+  /** What the last × did, shown under Needs review. */
+  photoNote?: string;
 }
 
 /**
@@ -120,6 +124,7 @@ function Thumb({
   onMovePhoto,
   drag,
   onOpen,
+  onErase,
 }: {
   photoId: string;
   groupId: string | "orphans";
@@ -129,6 +134,8 @@ function Thumb({
   drag?: DragState;
   /** Click on the photo opens it big (Olya, 13 Dec 2026). */
   onOpen?: () => void;
+  /** The × that erases a loose photo forever, after Да / Нет (16 Dec 2026). */
+  onErase?: () => void;
 }) {
   const photo = photoById(photoId);
   if (!photo) return null;
@@ -159,6 +166,20 @@ function Thumb({
           onKeyDown={onOpen ? openOnKey(onOpen) : undefined}
         />
         {drag?.isCover && <span className="thumb-cover-badge">Cover</span>}
+        {onErase && (
+          <button
+            type="button"
+            className="thumb-erase"
+            aria-label="Стереть фото навсегда"
+            title="Стереть навсегда"
+            onClick={(e) => {
+              e.stopPropagation();
+              onErase();
+            }}
+          >
+            ✕
+          </button>
+        )}
       </div>
       <MoveSelect
         photoId={photoId}
@@ -250,7 +271,11 @@ export function ReviewBoard({
   onWriteAll,
   onWriteMode,
   onBack,
+  onErasePhoto,
+  photoNote,
 }: ReviewBoardProps) {
+  // The × on a Needs review photo asks Да / Нет first (Olya, 16 Dec 2026).
+  const [erasingPhoto, setErasingPhoto] = useState<string | null>(null);
   // Delete asks Да / Нет first (Olya, 16 Dec 2026: "if I press Delete by mistake").
   const [deleting, setDeleting] = useState<ItemGroup | null>(null);
   // Only photos that show are counted (Olya, 16 Dec 2026: "Needs review (44)"
@@ -353,6 +378,11 @@ export function ReviewBoard({
               These didn&rsquo;t clearly belong to one item — assign each below.
             </span>
           </header>
+          {photoNote && (
+            <p className="hint" role="status">
+              {photoNote}
+            </p>
+          )}
           {orphansNotHere > 0 && (
             <p className="hint photos-missing" role="status">
               {orphansNotHere} more photo{orphansNotHere > 1 ? "s are" : " is"} not on this computer
@@ -379,6 +409,7 @@ export function ReviewBoard({
                 groups={groups}
                 photoById={photoById}
                 onMovePhoto={onMovePhoto}
+                onErase={onErasePhoto ? () => setErasingPhoto(pid) : undefined}
               />
             ))}
           </div>
@@ -404,6 +435,18 @@ export function ReviewBoard({
           {notNow ? ` · ${notNow} not now` : ""}
         </button>
       </div>
+      {erasingPhoto && onErasePhoto && (
+        <ConfirmWindow
+          question="Стереть это фото навсегда?"
+          detail="Фото сотрётся из листера и из облака. Вернуть его будет нельзя."
+          onYes={() => {
+            const id = erasingPhoto;
+            setErasingPhoto(null);
+            onErasePhoto(id);
+          }}
+          onNo={() => setErasingPhoto(null)}
+        />
+      )}
       {deleting && (
         <ConfirmWindow
           question="Вы точно хотите удалить эту вещь?"
