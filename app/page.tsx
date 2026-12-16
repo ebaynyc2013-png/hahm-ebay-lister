@@ -9,6 +9,7 @@ import {
   useState,
 } from "react";
 import { loadDraft, saveDraft } from "@/lib/draft-store";
+import { MissingFullPhotosError, missingFullPhotosNote, needsFullCopy, withFullCopies } from "@/lib/full-photos";
 import { cloudCardPhotoIds, enterCodeForCloud, eraseFromCloud, note, onCloudChanges, onCloudErased, onSyncState, photosFromCloud, startCloudSync, syncNow, syncStateNow, type SyncState } from "@/lib/cloud-sync";
 import {
   canErase,
@@ -452,8 +453,23 @@ export default function Home() {
       const onScreen = new Set(photosRef.current.map((p) => p.id));
       const here = await historyPhotos(wanted.filter((id) => !onScreen.has(id)));
       const found = new Set([...onScreen, ...here.map((p) => p.id)]);
-      const fromCloud = await photosFromCloud(wanted.filter((id) => !found.has(id)));
-      const back = [...here, ...fromCloud];
+      // A photo held here only as its small copy asks the cloud for its big
+      // copy too, so Re-analyze and posting can use it (Olya, 16 Dec 2026).
+      // The small copy stays when the cloud has none.
+      const smallHere = new Set(
+        [...photosRef.current, ...here]
+          .filter((p) => wanted.includes(p.id) && needsFullCopy(p))
+          .map((p) => p.id),
+      );
+      const fromCloud = await photosFromCloud(
+        wanted.filter((id) => !found.has(id) || smallHere.has(id)),
+      );
+      const hereIds = new Set(here.map((p) => p.id));
+      const back = [
+        ...withFullCopies(here, fromCloud),
+        ...fromCloud.filter((p) => !hereIds.has(p.id) && !onScreen.has(p.id)),
+      ];
+      const upgraded = fromCloud.filter((p) => onScreen.has(p.id));
       const has = new Set([...found, ...fromCloud.map((p) => p.id)]);
       // A lost photo that turned up goes back onto the item, in its place.
       // A photo found nowhere moves to the item's lost photos: it no longer
@@ -476,7 +492,7 @@ export default function Home() {
       };
       setPhotos((prev) => {
         const have = new Set(prev.map((p) => p.id));
-        return [...prev, ...back.filter((p) => !have.has(p.id))];
+        return [...withFullCopies(prev, upgraded), ...back.filter((p) => !have.has(p.id))];
       });
       setGroups((prev) =>
         prev.some((g) => g.id === group.id)
@@ -1161,9 +1177,22 @@ export default function Home() {
    */
   const writingInputs = useCallback(
     async (group: ItemGroup) => {
-      const chosen = (group.analysisPhotoIds ?? group.photoIds)
+      let chosen = (group.analysisPhotoIds ?? group.photoIds)
         .map((id) => photoMap.get(id))
         .filter((p): p is Photo => Boolean(p) && p!.analysisSelected !== false);
+      // A draft back from History may have only small copies of its photos:
+      // their big copies come from the cloud first. One found nowhere stops
+      // the writing before any AI call, with a plain note (Olya, 16 Dec 2026).
+      const smallOnly = chosen.filter(needsFullCopy);
+      if (smallOnly.length) {
+        const got = await photosFromCloud(smallOnly.map((p) => p.id));
+        if (got.length) {
+          chosen = withFullCopies(chosen, got);
+          setPhotos((prev) => withFullCopies(prev, got));
+        }
+        const still = chosen.filter(needsFullCopy).length;
+        if (still) throw new MissingFullPhotosError(still);
+      }
       // The seller's confirmed marks go along, newest first; if the
       // browser cannot read them the analysis simply runs without.
       const references = await loadBrandMarks()
@@ -1489,7 +1518,15 @@ export default function Home() {
             g.id !== groupId
               ? g
               : g.listing?.title
-                ? { ...g, status: "done", error: undefined, rewriteNote: "Re-analyze не получился. Текст остался прежний." }
+                ? {
+                    ...g,
+                    status: "done",
+                    error: undefined,
+                    rewriteNote:
+                      e instanceof MissingFullPhotosError
+                        ? missingFullPhotosNote(e.count, true)
+                        : "Re-analyze не получился. Текст остался прежний.",
+                  }
                 : { ...g, status: "error", error: (e as Error).message },
           ),
         );
