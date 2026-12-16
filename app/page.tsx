@@ -10,7 +10,15 @@ import {
 } from "react";
 import { loadDraft, saveDraft } from "@/lib/draft-store";
 import { cloudCardPhotoIds, enterCodeForCloud, eraseFromCloud, note, onCloudChanges, onCloudErased, onSyncState, photosFromCloud, startCloudSync, syncNow, syncStateNow, type SyncState } from "@/lib/cloud-sync";
-import { canErase, canErasePhoto, mergeErased, photosToErase, withoutErased } from "@/lib/erase-card";
+import {
+  canErase,
+  canErasePhoto,
+  draftPhotosToErase,
+  mergeErased,
+  photosToErase,
+  withoutDeletedGroups,
+  withoutErased,
+} from "@/lib/erase-card";
 import { ConfirmWindow } from "./ConfirmWindow";
 import { photosToFetch, putBackFound } from "@/lib/photo-repair";
 import {
@@ -163,6 +171,10 @@ export default function Home() {
   const [orphanIds, setOrphanIds] = useState<string[]>([]);
   // Photos erased with "Уже на eBay, стереть всё" (16 Dec 2026): never shown again.
   const [erasedPhotoIds, setErasedPhotoIds] = useState<string[]>([]);
+  // Drafts deleted with "Удалить черновик" (Olya, 16 Dec 2026): never come back.
+  const [deletedGroupIds, setDeletedGroupIds] = useState<string[]>([]);
+  // The draft "Return to work" asked for: the drafts screen opens on it.
+  const [draftFocus, setDraftFocus] = useState<{ id: string; at: number }>();
   const [historyNote, setHistoryNote] = useState("");
   const [dragging, setDragging] = useState(false);
   // The photo shown big on the photo screen (Olya, 13 Dec 2026).
@@ -227,9 +239,10 @@ export default function Home() {
         note(`page opened groups=${d?.groups.length ?? "none"}`);
         if (d && active) {
           setPhotos(d.photos);
-          setGroups(d.groups);
+          setGroups(withoutDeletedGroups(d.groups, d.deletedGroupIds));
           setOrphanIds(d.orphanIds);
           setErasedPhotoIds(d.erasedPhotoIds ?? []);
+          setDeletedGroupIds(d.deletedGroupIds ?? []);
           setBinPrefix(d.binPrefix);
           setSkuStart(d.skuStart);
           setStep(d.step);
@@ -313,9 +326,10 @@ export default function Home() {
             note(`page refreshed groups=${d?.groups.length ?? "none"}`);
             if (d) {
               setPhotos(d.photos);
-              setGroups(d.groups);
+              setGroups(withoutDeletedGroups(d.groups, d.deletedGroupIds));
               setOrphanIds(d.orphanIds);
               setErasedPhotoIds(d.erasedPhotoIds ?? []);
+              setDeletedGroupIds(d.deletedGroupIds ?? []);
               setBinPrefix(d.binPrefix);
               setSkuStart(d.skuStart);
               setStep(d.step);
@@ -340,6 +354,7 @@ export default function Home() {
         groups,
         orphanIds,
         ...(erasedPhotoIds.length ? { erasedPhotoIds } : {}),
+        ...(deletedGroupIds.length ? { deletedGroupIds } : {}),
         binPrefix,
         skuStart,
         step,
@@ -350,7 +365,9 @@ export default function Home() {
         })
         // Then copy every written card into History, so the next batch
         // replacing the work screen never takes a listing with it.
-        .then(() => (current ? saveToHistory(groups, photos) : false))
+        .then(() =>
+          current ? saveToHistory(withoutDeletedGroups(groups, deletedGroupIds), photos) : false,
+        )
         .then(async (changed) => {
           if (changed) setHistory(await loadHistory());
           setHistoryError("");
@@ -376,10 +393,28 @@ export default function Home() {
     groups,
     orphanIds,
     erasedPhotoIds,
+    deletedGroupIds,
     binPrefix,
     skuStart,
     step,
   ]);
+
+  // A draft deleted here or in another Chrome leaves History too, so it never
+  // comes back from there (Olya, 16 Dec 2026).
+  useEffect(() => {
+    if (!historyReady || readOnly || !deletedGroupIds.length) return;
+    const gone = new Set(deletedGroupIds);
+    const left = history.filter((h) => gone.has(h.id));
+    if (!left.length) return;
+    void (async () => {
+      try {
+        for (const h of left) await deleteFromHistory(h.id);
+        setHistory(await loadHistory());
+      } catch {
+        /* tried again on the next change */
+      }
+    })();
+  }, [historyReady, readOnly, deletedGroupIds, history]);
 
   // History lives beside the saved work, in this browser.
   useEffect(() => {
@@ -447,6 +482,8 @@ export default function Home() {
           : [...prev, group],
       );
       setOrphanIds((prev) => prev.filter((id) => !group.photoIds.includes(id)));
+      // The drafts screen opens on this item (Olya, 16 Dec 2026).
+      setDraftFocus({ id: group.id, at: Date.now() });
       setStep("listings");
       const listing = group.listing;
       if (
@@ -532,6 +569,43 @@ export default function Home() {
       }),
     [],
   );
+
+  /**
+   * "Удалить черновик" (Olya, 16 Dec 2026: «Стереть навсегда»): the draft
+   * leaves the drafts screen, History and the cloud for good, and is
+   * remembered, so neither the cloud nor another Chrome brings it back. Its
+   * photos are erased forever too, except a photo another draft still uses.
+   */
+  const deleteDraftForever = async (groupId: string) => {
+    const draft = groupsRef.current.find((g) => g.id === groupId);
+    if (!draft || !historyReady) return false;
+    try {
+      const cards = await loadHistory();
+      const work = groupsRef.current.filter((g) => g.id !== groupId);
+      const ids = draftPhotosToErase(draft, cards, work);
+      await deleteFromHistory(groupId);
+      const left = withoutErased(new Set(ids), photosRef.current, orphanIdsRef.current, work);
+      setDeletedGroupIds((prev) => mergeErased(prev, [groupId]));
+      setGroups(work);
+      setPhotos(left.photos);
+      setOrphanIds(left.orphanIds);
+      setErasedPhotoIds((prev) => mergeErased(prev, ids));
+      setHistory(await loadHistory());
+      const title = draft.listing?.title || draft.name;
+      setHistoryNote(
+        ids.length
+          ? `Черновик стёрт навсегда: «${title}». Фото (${ids.length}) стираются и из облака.`
+          : `Черновик стёрт навсегда: «${title}».`,
+      );
+      note(`delete draft photos=${ids.length}`);
+      eraseFromCloud(ids);
+      if (!work.length) setStep("upload");
+      return true;
+    } catch (e) {
+      setHistoryError((e as Error).message);
+      return false;
+    }
+  };
 
   const removeFromHistory = async (entry: HistoryEntry) => {
     try {
@@ -2131,6 +2205,8 @@ export default function Home() {
           }}
           onBack={() => setStep("review")}
           onWriteWaiting={() => void writeAll()}
+          focus={draftFocus}
+          onDeleteDraft={historyReady ? (id) => deleteDraftForever(id) : undefined}
         />
       )}
 

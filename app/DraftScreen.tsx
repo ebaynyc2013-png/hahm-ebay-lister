@@ -10,6 +10,8 @@ import { downloadFile, listingsToCsv, listingsToJson } from "@/lib/export";
 import { showPacific } from "@/lib/pacific-time";
 import type { EbayAccountInfo, ItemGroup, ListingResult, Photo } from "@/lib/types";
 import { DraftCard, fieldAnchor } from "./DraftCard";
+import { ConfirmWindow } from "./ConfirmWindow";
+import { draftOpenIndex } from "@/lib/erase-card";
 import { allDoubts, alreadySettled } from "@/lib/listing-mismatch";
 import { settleStatement } from "@/lib/statement";
 import { requestText } from "@/lib/text-dialog";
@@ -35,6 +37,10 @@ interface Props {
   onBack: () => void;
   /** Start writing the items that wait here unwritten (13 Dec 2026). */
   onWriteWaiting?: () => void;
+  /** The draft "Return to work" asked for: the screen opens on it (16 Dec 2026). */
+  focus?: { id: string; at: number };
+  /** "Удалить черновик": erase this draft and its photos forever (16 Dec 2026). */
+  onDeleteDraft?: (groupId: string) => Promise<boolean>;
 }
 
 /** Jump to a field, light it up for a moment, and put the cursor in it. */
@@ -50,11 +56,21 @@ function jumpTo(id: string) {
 
 export function DraftScreen(p: Props) {
   const { groups } = p;
-  // Open on the first draft not yet posted.
-  const [index, setIndex] = useState(() => {
-    const i = groups.findIndex((g) => g.postStatus !== "posted");
-    return i < 0 ? 0 : i;
-  });
+  // Open on the draft "Return to work" asked for, else the first not posted
+  // (Olya, 16 Dec 2026: the scissors opened on a Pandora draft).
+  const [index, setIndex] = useState(() => draftOpenIndex(groups, p.focus?.id));
+  const focusAt = p.focus?.at;
+  const focusId = p.focus?.id;
+  useEffect(() => {
+    if (!focusId) return;
+    const i = groups.findIndex((g) => g.id === focusId);
+    if (i >= 0) setIndex(i);
+    // Only when a new "Return to work" asks, not on every change of the list.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusAt, focusId]);
+  const [askDelete, setAskDelete] = useState<string>();
+  const [deleting, setDeleting] = useState(false);
+  const [deletedNote, setDeletedNote] = useState("");
   useEffect(() => {
     if (index > groups.length - 1) setIndex(Math.max(0, groups.length - 1));
   }, [groups.length, index]);
@@ -238,6 +254,44 @@ export function DraftScreen(p: Props) {
       />
 
       <SaveToHistory key={`save-${g.id}`} onSave={() => p.onSaveHistory(g.id)} />
+
+      {p.onDeleteDraft && (
+        <div className="draft-delete">
+          <button
+            type="button"
+            className="btn danger"
+            disabled={deleting || g.status === "writing" || g.postStatus === "posting"}
+            onClick={() => setAskDelete(g.id)}
+          >
+            🗑 Удалить черновик
+          </button>
+          {deletedNote && <span className="hint">{deletedNote}</span>}
+        </div>
+      )}
+      {askDelete && p.onDeleteDraft && (
+        <ConfirmWindow
+          question="Вы точно хотите это стереть навсегда?"
+          detail="Черновик, его описание и его фото сотрутся из листера, из History и из облака. Вернуть их будет нельзя. Фото, которое нужно другому черновику, останется."
+          onNo={() => setAskDelete(undefined)}
+          onYes={() => {
+            const id = askDelete;
+            const title = groups.find((x) => x.id === id)?.listing?.title;
+            setAskDelete(undefined);
+            setDeleting(true);
+            void p.onDeleteDraft!(id)
+              .then((ok) =>
+                setDeletedNote(
+                  !ok
+                    ? "Не получилось стереть черновик. Попробуй ещё раз."
+                    : title
+                      ? `Стёрто навсегда: «${title}».`
+                      : "Черновик стёрт навсегда.",
+                ),
+              )
+              .finally(() => setDeleting(false));
+          }}
+        />
+      )}
 
       <div className="draft-footer">
         <button type="button" className="btn" disabled={index === 0} onClick={() => go(index - 1)}>

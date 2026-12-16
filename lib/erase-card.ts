@@ -76,3 +76,47 @@ export function canErasePhoto(
   if (!id || inHistory.has(id)) return false;
   return !groups.some((g) => g.photoIds.includes(id) || (g.lostPhotoIds ?? []).includes(id));
 }
+
+/**
+ * "Удалить черновик" (Olya, 16 Dec 2026): the photos to erase with a deleted
+ * draft — its own on the work screen and on its History card — minus any
+ * another draft or History card still uses.
+ */
+export function draftPhotosToErase(
+  draft: Pick<ItemGroup, "id" | "photoIds" | "lostPhotoIds">,
+  historyCards: { id: string; group: Pick<ItemGroup, "photoIds" | "lostPhotoIds"> }[],
+  workGroups: Pick<ItemGroup, "id" | "photoIds" | "lostPhotoIds">[],
+): string[] {
+  const ownCards = historyCards.filter((c) => c.id === draft.id);
+  const own = {
+    group: {
+      photoIds: [...draft.photoIds, ...ownCards.flatMap((c) => c.group.photoIds)],
+      lostPhotoIds: [...(draft.lostPhotoIds ?? []), ...ownCards.flatMap((c) => c.group.lostPhotoIds ?? [])],
+    },
+  };
+  return photosToErase(
+    own,
+    historyCards.filter((c) => c.id !== draft.id),
+    workGroups.filter((g) => g.id !== draft.id),
+  );
+}
+
+/** The groups that were not deleted with "Удалить черновик". */
+export function withoutDeletedGroups<T extends { id: string }>(
+  groups: readonly T[],
+  deleted: readonly string[] | ReadonlySet<string> | undefined,
+): T[] {
+  const gone = deleted instanceof Set ? deleted : new Set(deleted ?? []);
+  return gone.size ? groups.filter((g) => !gone.has(g.id)) : [...groups];
+}
+
+/** Where the drafts screen opens: the asked-for draft, else the first not posted. */
+export function draftOpenIndex(
+  groups: readonly Pick<ItemGroup, "id" | "postStatus">[],
+  focusId?: string,
+): number {
+  const asked = focusId ? groups.findIndex((g) => g.id === focusId) : -1;
+  if (asked >= 0) return asked;
+  const i = groups.findIndex((g) => g.postStatus !== "posted");
+  return i < 0 ? 0 : i;
+}

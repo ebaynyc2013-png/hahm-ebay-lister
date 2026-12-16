@@ -10,7 +10,7 @@
 // the eBay-size copy stands in for them.
 
 import type { ItemGroup, Photo } from "./types";
-import { mergeErased } from "./erase-card";
+import { mergeErased, withoutDeletedGroups } from "./erase-card";
 
 export interface PhotoRef {
   __photo: 1;
@@ -123,15 +123,25 @@ export function mergeWorkScreens(local: unknown, remote: unknown): unknown {
   if (!isWorkScreen(remote)) return local;
   // An empty screen brings nothing: the other one stays exactly as it is
   // (11 Nov 2026: a new browser's empty screen wiped the cloud's).
-  if (isEmptyWorkScreen(local)) return remote;
-  if (isEmptyWorkScreen(remote)) return local;
+  // An empty screen that deleted or erased something still brings that.
+  const bringsMarks = (v: WorkScreen) =>
+    Boolean((v.deletedGroupIds as unknown[] | undefined)?.length || (v.erasedPhotoIds as unknown[] | undefined)?.length);
+  if (isEmptyWorkScreen(local) && !bringsMarks(local)) return remote;
+  if (isEmptyWorkScreen(remote) && !bringsMarks(remote)) return local;
   const [older, newer] =
     (local.updatedAt ?? 0) > (remote.updatedAt ?? 0) ? [remote, local] : [local, remote];
   const photoId = (p: unknown) => (p && typeof p === "object" ? String((p as { id?: unknown }).id ?? "") : "");
   const photos = new Map<string, unknown>();
   for (const p of [...older.photos, ...newer.photos]) if (photoId(p)) photos.set(photoId(p), p);
+  // Drafts deleted on either screen ("Удалить черновик", 16 Dec 2026) stay
+  // deleted: the other screen's copy never brings them back.
+  const deletedList = mergeErased(
+    older.deletedGroupIds as string[] | undefined,
+    newer.deletedGroupIds as string[] | undefined,
+  );
   const groups = new Map<string, ItemGroup>();
-  for (const g of [...older.groups, ...newer.groups]) groups.set(g.id, g);
+  for (const g of withoutDeletedGroups([...older.groups, ...newer.groups], deletedList))
+    groups.set(g.id, g);
   const used = new Set([...groups.values()].flatMap((g) => g.photoIds));
   // Photos erased on either screen ("Уже на eBay, стереть всё", 16 Dec 2026)
   // stay erased: they never come back to Needs review from the other screen.
@@ -152,6 +162,7 @@ export function mergeWorkScreens(local: unknown, remote: unknown): unknown {
     groups: [...groups.values()],
     orphanIds: [...orphans],
     ...(erasedList.length ? { erasedPhotoIds: erasedList } : {}),
+    ...(deletedList.length ? { deletedGroupIds: deletedList } : {}),
     step,
     updatedAt: Math.max(older.updatedAt ?? 0, newer.updatedAt ?? 0),
   };
