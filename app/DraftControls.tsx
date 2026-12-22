@@ -6,6 +6,7 @@ import { applyShippingDefaults } from "@/lib/shipping-defaults";
 import { requestText } from "@/lib/text-dialog";
 import { apiPost } from "@/lib/api-client";
 import { draftIssues } from "@/lib/client-review";
+import { needsFreshFields, withFreshFields } from "@/lib/fresh-fields";
 import { gradeChange, gradeForEbayCondition } from "@/lib/condition-sync";
 import { stepCostLines } from "@/lib/usage-steps";
 import { stepTimeLines } from "@/lib/step-times";
@@ -114,6 +115,19 @@ export function DraftControls({ group: g, photoById, onGroupEdit, accountKey = 0
     setBusy(true);
     setError("");
     try {
+      // Same category, only the 23-hour stamp is old: renew it free, with no
+      // photo pass and no change to the draft (22 Dec 2026).
+      if (needsFreshFields({ ...g, listing })) {
+        const r = await apiPost("/api/ebay/prepare", { listing, images: [], enrich: false });
+        const d = await r.json();
+        if (!d.ok) throw new Error(d.error);
+        const now = latest.current;
+        onGroupEdit(g.id, {
+          preparation: withFreshFields(now, d.preparation).preparation,
+          preparationError: undefined,
+        });
+        return;
+      }
       const images = (g.analysisPhotoIds ?? g.photoIds)
         .map(photoById)
         .filter((p): p is Photo => Boolean(p) && p!.analysisSelected !== false)

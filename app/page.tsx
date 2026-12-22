@@ -32,6 +32,7 @@ import {
 } from "@/lib/history-store";
 import { processFiles } from "@/lib/intake";
 import { draftIssues } from "@/lib/client-review";
+import { needsFreshFields, withFreshFields } from "@/lib/fresh-fields";
 import { accessHeaders, apiPost } from "@/lib/api-client";
 import { pacificToIso } from "@/lib/pacific-time";
 import { getAnalysisModel, getSortModel } from "@/lib/model-preferences";
@@ -647,6 +648,51 @@ export default function Home() {
   useEffect(() => {
     orphanIdsRef.current = orphanIds;
   }, [orphanIds]);
+  // eBay's fields expire 23 hours after they are prepared. A draft that waits
+  // on the drafts screen gets them renewed by itself an hour before, with no
+  // AI call and no change to the draft (her Carbo Inox scissors, 22 Dec 2026).
+  const renewing = useRef(new Set<string>());
+  const [renewTick, setRenewTick] = useState(0);
+  useEffect(() => {
+    const t = setInterval(() => setRenewTick((n) => n + 1), 5 * 60_000);
+    return () => clearInterval(t);
+  }, []);
+  useEffect(() => {
+    for (const g of groups) {
+      if (!needsFreshFields(g) || renewing.current.has(g.id)) continue;
+      const listing = g.listing!;
+      const stamp = g.preparation!.expiresAt;
+      renewing.current.add(g.id);
+      void (async () => {
+        try {
+          const pd = await readJson(
+            await apiPost("/api/ebay/prepare", { listing, images: [], enrich: false }),
+          );
+          setGroups((prev) =>
+            prev.map((x) =>
+              x.id !== g.id ||
+              x.listing?.category_id !== listing.category_id ||
+              x.preparation?.expiresAt !== stamp
+                ? x
+                : pd.ok
+                  ? withFreshFields(x, pd.preparation)
+                  : { ...x, preparationError: pd.error },
+            ),
+          );
+          if (pd.ok) renewing.current.delete(g.id);
+          // A failed try is tried again in ten minutes, not on every render.
+          else setTimeout(() => renewing.current.delete(g.id), 10 * 60_000);
+        } catch (e) {
+          setTimeout(() => renewing.current.delete(g.id), 10 * 60_000);
+          setGroups((prev) =>
+            prev.map((x) =>
+              x.id === g.id ? { ...x, preparationError: (e as Error).message } : x,
+            ),
+          );
+        }
+      })();
+    }
+  }, [groups, renewTick]);
   /**
    * A new batch is starting ("Sort" or "These photos are one item"): written
    * drafts go to History and leave the work screen, with their photos (Olya,
