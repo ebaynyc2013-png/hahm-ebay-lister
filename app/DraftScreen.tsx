@@ -280,7 +280,7 @@ export function DraftScreen(p: Props) {
       {askDelete && p.onDeleteDraft && (
         <ConfirmWindow
           question="Вы точно хотите это стереть навсегда?"
-          detail="Черновик, его описание и его фото сотрутся из листера, из History и из облака. Вернуть их будет нельзя. Фото, которое нужно другому черновику, останется."
+          detail="Черновик, его описание и его фото сотрутся из листера и из облака. Вернуть их будет нельзя. Фото, которое нужно другому черновику, останется."
           onNo={() => setAskDelete(undefined)}
           onYes={() => {
             const id = askDelete;
@@ -536,7 +536,8 @@ function LookupBox({ lookup: r }: { lookup: ProductLookup }) {
   );
 }
 
-/** "Save to History" at the bottom of the draft, then "Saved ✓" (12 Nov 2026). */
+/** "Save draft" at the bottom of the draft, then "Saved ✓" (12 Nov 2026; called
+ *  "Save to History" until 24 Dec 2026, when History became the items on eBay). */
 function SaveToHistory({ onSave }: { onSave: () => Promise<boolean> }) {
   const [state, setState] = useState<"" | "saving" | "saved" | "failed">("");
   return (
@@ -555,7 +556,7 @@ function SaveToHistory({ onSave }: { onSave: () => Promise<boolean> }) {
             <span className="spinner small" aria-hidden="true" /> Saving…
           </>
         ) : (
-          "Save to History"
+          "Save draft"
         )}
       </button>
       {state === "saved" && <span className="saved-mark">Saved ✓</span>}
