@@ -1,7 +1,7 @@
 import { trackWrites } from "./cloud-dirty";
 import type { ItemGroup, Photo } from "./types";
 import { isEmptyWorkScreen } from "./cloud-records";
-import { restoredGroup, workMark } from "./work-merge";
+import { restoredGroup, withoutErasedItems, workMark } from "./work-merge";
 export { restoredStatus } from "./work-merge";
 export interface WorkspaceDraft {
   version: 1;
@@ -59,7 +59,8 @@ export async function loadDraft(): Promise<WorkspaceDraft | null> {
         }
         d.groups = d.groups.map(restoredGroup);
         remember(d);
-        resolve(d);
+        // Not noted as saved: the page saves it, and the other browsers follow.
+        resolve(withoutErasedItems(d));
       };
       r.onerror = () => reject(r.error);
     });

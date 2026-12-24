@@ -20,6 +20,7 @@ export const dynamic = "force-dynamic";
 //        browser brings the newer copy in first (Olya, 23 Dec 2026).
 //        emptied: she deleted the last item herself; an empty screen may be kept.
 //   { action: "delete", keys }          → { revs }
+//   { action: "photos", ids }           → { have: ids the photo store holds }
 
 const MAX_KEYS = 500;
 const KEY_RE = /^[\w:.\-]{1,200}$/;
@@ -83,6 +84,17 @@ export async function POST(req: NextRequest) {
       if (keys.length > MAX_KEYS || !keys.every((k) => KEY_RE.test(k))) return bad("Bad keys.");
       const got = fieldsObject(keys, await r.hmget(K.rec, ...keys));
       return NextResponse.json({ ok: true, values: got });
+    }
+
+    // Which of these photos are really in the photo store (Olya, 23 Dec 2026): a
+    // browser that still has a picture the cloud lost sends it again, and no
+    // browser asks for pictures that are not there.
+    if (body.action === "photos") {
+      const ids = Array.isArray((body as { ids?: unknown }).ids) ? ((body as { ids: unknown[] }).ids).map(String) : [];
+      if (!ids.length) return NextResponse.json({ ok: true, have: [] });
+      if (ids.length > MAX_KEYS || !ids.every((k) => KEY_RE.test(k))) return bad("Bad ids.");
+      const got = fieldsObject(ids, await r.hmget(K.photos, ...ids));
+      return NextResponse.json({ ok: true, have: ids.filter((id) => got[id] != null) });
     }
 
     if (body.action === "put") {
