@@ -156,6 +156,8 @@ export interface Photo {
   original?: Blob;
   uploadData?: string;
   analysisSelected?: boolean;
+  /** The month it was taken, "2026-12", when the file said so — see lib/photo-month.ts. */
+  takenMonth?: string;
   data: string; // base64, no prefix
 }
 
@@ -194,7 +196,7 @@ export interface CompsSummary {
 
 export interface ItemGroup {
   id: string;
-  sku: string; // "2026-10-30-1-COG12" — see lib/sku.ts
+  sku: string; // "Dec-2026-1-COG5" — see lib/sku.ts
   /** What the seller paid for the item, in dollars; ends the SKU as -COG12. */
   cost?: number | "";
   name: string;

@@ -1,13 +1,18 @@
-// SKUs in the seller's format (30 Oct 2026):
+// SKUs in the seller's format (Olya, 23 Dec 2026):
 //
-//   2026-10-30-1-COG12
-//   └ date ┘ │  └ what she paid, whole dollars (only when she enters it)
-//            └ the item's number that day — 1, 2, 3…
+//   Dec-2026-1-COG5
+//   └month ┘ │  └ what she paid, whole dollars (only when she enters it)
+//            └ the item's number, 1, 2, 3… in the order she lists them
 //
-// The date is the day the listing is made, so a glance at the SKU says when
-// the item went up and which one it was that day. A shelf or bin code, when
-// she types one, goes in front: B12-2026-10-30-1. Letters, digits and hyphens
-// only — every marketplace she crosslists to accepts them.
+// The month is the one the photos were taken in (lib/photo-month.ts), or this
+// month when the photos do not say. Numbers start at 1 for each month. Nothing
+// goes in front: the "Shelf / bin" text that used to is no longer asked for,
+// and one saved earlier is not used. Letters, digits and hyphens only — every
+// marketplace she crosslists to accepts them.
+//
+// Items made between 30 Oct and 23 Dec 2026 keep the SKU they have
+// (2026-12-13-11-COG5, or sep-2026-2026-12-13-11 with an old shelf text).
+// Those never count as numbers of a month.
 
 export function sanitizeSku(value: string): string {
   let sku = String(value ?? "")
@@ -17,21 +22,20 @@ export function sanitizeSku(value: string): string {
   return sku.slice(0, 50);
 }
 
-const pad = (n: number) => String(n).padStart(2, "0");
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
-/** Today's date in this device's own time zone: "2026-10-30". */
-export function dateCode(now: Date = new Date()): string {
-  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+/**
+ * What a new SKU starts with, "Dec-2026": the month its photos were taken in
+ * ("2026-12"), or this month on this device's clock when that is not known.
+ */
+export function skuPrefix(takenMonth?: string, now: Date = new Date()): string {
+  const m = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(takenMonth ?? "");
+  return m
+    ? `${MONTHS[Number(m[2]) - 1]}-${m[1]}`
+    : `${MONTHS[now.getMonth()]}-${now.getFullYear()}`;
 }
 
-/** What every SKU of today's batch starts with: the shelf (if any), then the date. */
-export function skuPrefix(shelf: string, now: Date = new Date()): string {
-  const s = sanitizeSku(shelf);
-  const d = dateCode(now);
-  return s ? `${s}-${d}` : d;
-}
-
-// The Nth item (counting from 0) under a prefix: "2026-10-30" + 0 → "2026-10-30-1".
+// The Nth item (counting from 0) under a prefix: "Dec-2026" + 0 → "Dec-2026-1".
 export function buildSku(prefix: string, index: number): string {
   const clean = sanitizeSku(prefix);
   const n = Math.max(0, Math.floor(index)) + 1;
@@ -57,7 +61,7 @@ export function withCost(sku: string, cost: unknown): string {
 /**
  * Where numbering under this prefix continues, given the SKUs that already
  * exist (on eBay, on the work screen, in History): the index for buildSku.
- * "2026-10-30-1", "2026-10-30-4-COG12" → 4, so the next item is "-5".
+ * "Dec-2026-1", "Dec-2026-4-COG12" → 4, so the next item is "-5".
  */
 export function nextIndexFromSkus(
   existingSkus: string[],
@@ -75,4 +79,17 @@ export function nextIndexFromSkus(
     if (Number.isSafeInteger(n) && n > max) max = n;
   }
   return max;
+}
+
+/**
+ * SKUs for a batch, in its order: each item takes the next number of its own
+ * month. `used` is how far each month's numbering already goes.
+ */
+export function numberBatch(prefixes: string[], used: ReadonlyMap<string, number>): string[] {
+  const next = new Map(used);
+  return prefixes.map((p) => {
+    const i = next.get(p) ?? 0;
+    next.set(p, i + 1);
+    return buildSku(p, i);
+  });
 }

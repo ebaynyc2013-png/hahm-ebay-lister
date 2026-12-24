@@ -9,6 +9,7 @@
 //           other empty = green.
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { PhotoViewer, openOnKey } from "./PhotoViewer";
+import { PhotoRemoveWindow } from "./PhotoRemoveWindow";
 import { descriptionWithTitle } from "@/lib/title-line";
 import { queuedSince } from "@/lib/write-queue";
 import { applyChosenBrand, brandNeedsConfirmation, photoNumberOfMark } from "@/lib/maker-marks";
@@ -16,6 +17,7 @@ import { imageFromDataUrl, rememberBrandMark } from "@/lib/brand-memory";
 import { makerSigns } from "@/lib/brand-signs";
 import { DESCRIPTION_LIMIT } from "@/lib/description-format";
 import { withCost } from "@/lib/sku";
+import { withoutPhotos } from "@/lib/remove-photos";
 import { confirmVintage } from "@/lib/vintage";
 import { isListPage } from "@/lib/product-lookup";
 import { effectiveMinOffer, typedMinOffer } from "@/lib/offers";
@@ -190,6 +192,8 @@ function DraftBody({ group: g, photoById, accountKey, onGroupEdit, onEdit, onRen
     }
   };
   const [zoom, setZoom] = useState<number | null>(null);
+  // The × on a photo asks first: this one, all, or cancel (Olya, 23 Dec 2026).
+  const [removing, setRemoving] = useState<string | null>(null);
   // Drag a photo to a new place; the order is eBay's order, the first is the
   // main photo (the seller, 12 Nov 2026).
   const [dragFrom, setDragFrom] = useState<number | null>(null);
@@ -474,18 +478,13 @@ function DraftBody({ group: g, photoById, accountKey, onGroupEdit, onEdit, onRen
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src={p.previewUrl} alt="" draggable={false} />
                 </div>
-                {/* Takes the photo off this listing only — not off the computer. */}
+                {/* Takes the photo off this listing only: it goes back to the first page. */}
                 <button
                   type="button"
                   className="photo-remove"
                   aria-label={`Remove photo ${i + 1}`}
                   title="Remove this photo"
-                  onClick={() =>
-                    onGroupEdit(g.id, {
-                      photoIds: g.photoIds.filter((x) => x !== p.id),
-                      ...(g.analysisPhotoIds ? { analysisPhotoIds: g.analysisPhotoIds.filter((x) => x !== p.id) } : {}),
-                    })
-                  }
+                  onClick={() => setRemoving(p.id)}
                 >
                   ✕
                 </button>
@@ -1020,6 +1019,22 @@ function DraftBody({ group: g, photoById, accountKey, onGroupEdit, onEdit, onRen
       </div>
 
       <PhotoViewer photos={photos} index={zoom} onIndex={setZoom} onClose={() => setZoom(null)} />
+      {removing && (
+        <PhotoRemoveWindow
+          kind="take-off"
+          count={photos.length}
+          onOne={() => {
+            setRemoving(null);
+            onGroupEdit(g.id, withoutPhotos(g, [removing]));
+          }}
+          // Only the photos she sees: one still looked for in the cloud stays.
+          onAll={() => {
+            setRemoving(null);
+            onGroupEdit(g.id, withoutPhotos(g, photos.map((p) => p.id)));
+          }}
+          onCancel={() => setRemoving(null)}
+        />
+      )}
     </fieldset>
   );
 }
