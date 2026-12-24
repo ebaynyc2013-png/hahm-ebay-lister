@@ -58,7 +58,15 @@ export function DraftScreen(p: Props) {
   const { groups } = p;
   // Open on the draft "Return to work" asked for, else the first not posted
   // (Olya, 16 Dec 2026: the scissors opened on a Pandora draft).
-  const [index, setIndex] = useState(() => draftOpenIndex(groups, p.focus?.id));
+  const [spot, setSpot] = useState(() => {
+    const i = draftOpenIndex(groups, p.focus?.id);
+    return { i, id: groups[i]?.id };
+  });
+  // The screen stays on the same draft when the list changes around it: work
+  // from another browser may add or take away one before it (23 Dec 2026).
+  const at = groups.findIndex((x) => x.id === spot.id);
+  const index = at >= 0 ? at : Math.max(0, Math.min(spot.i, groups.length - 1));
+  const setIndex = (i: number) => setSpot({ i, id: groups[i]?.id });
   const focusAt = p.focus?.at;
   const focusId = p.focus?.id;
   useEffect(() => {
@@ -72,8 +80,9 @@ export function DraftScreen(p: Props) {
   const [deleting, setDeleting] = useState(false);
   const [deletedNote, setDeletedNote] = useState("");
   useEffect(() => {
-    if (index > groups.length - 1) setIndex(Math.max(0, groups.length - 1));
-  }, [groups.length, index]);
+    const id = groups[index]?.id;
+    if (spot.i !== index || spot.id !== id) setSpot({ i: index, id });
+  }, [groups, index, spot]);
   const g = groups[Math.min(index, groups.length - 1)];
 
   const issues = useMemo(() => (g ? draftIssueItems(g) : []), [g]);

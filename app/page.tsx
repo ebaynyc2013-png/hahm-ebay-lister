@@ -8,9 +8,11 @@ import {
   useRef,
   useState,
 } from "react";
-import { loadDraft, saveDraft } from "@/lib/draft-store";
+import { flushSync } from "react-dom";
+import { loadDraft, saveDraft, type WorkspaceDraft } from "@/lib/draft-store";
+import { baseOf, mergeSince } from "@/lib/work-merge";
 import { MissingFullPhotosError, missingFullPhotosNote, needsFullCopy, smallCopiesNote, withFullCopies } from "@/lib/full-photos";
-import { cloudCardPhotoIds, enterCodeForCloud, eraseFromCloud, note, onCloudChanges, onCloudErased, onSyncState, photosFromCloud, startCloudSync, syncNow, syncStateNow, type SyncState } from "@/lib/cloud-sync";
+import { claimQueued, cloudCardPhotoIds, enterCodeForCloud, eraseFromCloud, note, onBeforeCloudWrites, onCloudChanges, onCloudErased, onSyncState, photosFromCloud, startCloudSync, syncNow, syncStateNow, type SyncState } from "@/lib/cloud-sync";
 import {
   canErase,
   canErasePhoto,
@@ -27,6 +29,7 @@ import {
   historyPhotos,
   isPublished,
   loadHistory,
+  resetHistoryMemo,
   saveToHistory,
   type HistoryEntry,
 } from "@/lib/history-store";
@@ -340,32 +343,88 @@ export default function Home() {
     })();
   }, [restored, readOnly, cloud.phase, photos, groups, orphanIds]);
 
-  // Work from another profile or device arrived after the lister opened:
-  // put it on the screen straight away (no reload button for sellers).
+  // The work screen as it is right now, for the cloud sync below.
+  const workNow = useRef<WorkspaceDraft>(undefined);
+  workNow.current = {
+    version: 1,
+    photos,
+    groups,
+    orphanIds,
+    ...(erasedPhotoIds.length ? { erasedPhotoIds } : {}),
+    ...(deletedGroupIds.length ? { deletedGroupIds } : {}),
+    binPrefix,
+    skuStart,
+    step,
+    updatedAt: Date.now(),
+  };
+  const restoredRef = useRef(false);
+  restoredRef.current = restored;
+  // While the cloud sync writes, saving waits (Olya, 23 Dec 2026): the screen
+  // is saved first, then takes what arrived, and only then saves again.
+  const gate = useRef<Promise<void> | null>(null);
+  const flushed = useRef<WorkspaceDraft>(undefined);
   useEffect(
     () =>
-      onCloudChanges(() => {
+      onBeforeCloudWrites(async () => {
+        let open: () => void = () => {};
+        const mine = new Promise<void>((resolve) => (open = resolve));
+        gate.current = mine;
+        for (let i = 0; i < 100 && !restoredRef.current; i++) await sleep(50);
+        flushed.current = undefined;
+        if (restoredRef.current && !readOnly && workNow.current) {
+          const now = { ...workNow.current, updatedAt: Date.now() };
+          flushed.current = now;
+          await saveDraft(now)
+            .then(() => saveToHistory(withoutDeletedGroups(now.groups, now.deletedGroupIds ?? []), now.photos))
+            .catch(() => {});
+        }
+        return () => {
+          if (gate.current === mine) gate.current = null;
+          open();
+        };
+      }),
+    [readOnly],
+  );
+  // Work from another browser or device arrived after the lister opened: put
+  // it on the screen straight away (no reload button for sellers). What she
+  // typed in the meantime stays, and so does an item being written or posted
+  // here right now.
+  useEffect(
+    () =>
+      onCloudChanges(async () => {
         if (readOnly) return;
         triedFromCloud.current.clear();
-        void (async () => {
-          try {
-            const d = await loadDraft();
-            note(`page refreshed groups=${d?.groups.length ?? "none"}`);
+        try {
+          const d = await loadDraft();
+          resetHistoryMemo();
+          const cards = await loadHistory();
+          await sleep(0);
+          note(`page refreshed groups=${d?.groups.length ?? "none"}`);
+          flushSync(() => {
             if (d) {
-              setPhotos(d.photos);
-              setGroups(withoutDeletedGroups(d.groups, d.deletedGroupIds));
-              setOrphanIds(d.orphanIds);
-              setErasedPhotoIds(d.erasedPhotoIds ?? []);
-              setDeletedGroupIds(d.deletedGroupIds ?? []);
-              setBinPrefix(d.binPrefix);
-              setSkuStart(d.skuStart);
-              setStep(d.step);
+              const busy = new Set(inFlight.current);
+              for (const g of workNow.current?.groups ?? [])
+                if (g.status === "writing" || g.postStatus === "posting" || (g.status === "queued" && !g.queue))
+                  busy.add(g.id);
+              const next = (
+                flushed.current && restoredRef.current
+                  ? mergeSince(baseOf(flushed.current), workNow.current, d, busy)
+                  : d
+              ) as WorkspaceDraft;
+              setPhotos(next.photos);
+              setGroups(withoutDeletedGroups(next.groups, next.deletedGroupIds));
+              setOrphanIds(next.orphanIds);
+              setErasedPhotoIds(next.erasedPhotoIds ?? []);
+              setDeletedGroupIds(next.deletedGroupIds ?? []);
+              setBinPrefix(next.binPrefix);
+              setSkuStart(next.skuStart);
+              setStep(next.step);
             }
-            setHistory(await loadHistory());
-          } catch {
-            /* the next change brings it */
-          }
-        })();
+            setHistory(cards);
+          });
+        } catch {
+          /* the next change brings it */
+        }
       }),
     [readOnly],
   );
@@ -374,7 +433,11 @@ export default function Home() {
     if (!restored || readOnly) return;
     let current = true;
     setSaveStatus("Saving…");
-    const timer = setTimeout(() => {
+    const timer = setTimeout(async () => {
+      // Work from the cloud is just being written: wait, then save only if
+      // this is still what the screen shows.
+      while (gate.current) await gate.current;
+      if (!current) return;
       void saveDraft({
         version: 1,
         photos,
@@ -392,9 +455,10 @@ export default function Home() {
         })
         // Then copy every written card into History, so the next batch
         // replacing the work screen never takes a listing with it.
-        .then(() =>
-          current ? saveToHistory(withoutDeletedGroups(groups, deletedGroupIds), photos) : false,
-        )
+        .then(async () => {
+          while (gate.current) await gate.current;
+          return current ? saveToHistory(withoutDeletedGroups(groups, deletedGroupIds), photos) : false;
+        })
         .then(async (changed) => {
           if (changed) setHistory(await loadHistory());
           setHistoryError("");
@@ -1737,6 +1801,9 @@ export default function Home() {
           if (!g || g.status !== "queued" || !g.queue || inFlight.current.has(g.id)) continue;
           const action = afterCheck(r, g.queue);
           if (action === "wait") continue;
+          // Open in Chrome and in Edge: only one of them goes on with it.
+          if (!(await claimQueued(g.id, `${g.queue.batchId}:${g.queue.retries}`))) continue;
+          if (inFlight.current.has(g.id) || groupsRef.current.find((x) => x.id === g.id)?.status !== "queued") continue;
           if (action === "requeue") {
             void queueGroup(g.id, g.queue.retries + 1);
             continue;

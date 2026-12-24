@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { guardCloudRequest, safeErrorResponse } from "@/lib/api-guard";
 import { cloudStatus, OWNER } from "@/lib/cloud/config";
 import { fieldsObject, hashObject, K, redis } from "@/lib/cloud/redis";
+import { revTime } from "@/lib/cloud-records";
 
 export const dynamic = "force-dynamic";
 
@@ -13,7 +14,11 @@ export const dynamic = "force-dynamic";
 //   { action: "status" }                → which halves of the cloud are on
 //   { action: "revs" }                  → { revs: { key: "ms" | "-ms" } }
 //   { action: "get", keys }             → { values: { key: json | null } }
-//   { action: "put", items: [{key, value}] } → { revs }
+//   { action: "put", items: [{key, value, base?, emptied?}] } → { revs, refused, stale }
+//        base: the revision this browser last had. If the cloud has another one,
+//        nothing is written for that key and it is listed in `stale`, so the
+//        browser brings the newer copy in first (Olya, 23 Dec 2026).
+//        emptied: she deleted the last item herself; an empty screen may be kept.
 //   { action: "delete", keys }          → { revs }
 
 const MAX_KEYS = 500;
@@ -26,6 +31,11 @@ function isEmptyWork(json: string): boolean {
   } catch {
     return false;
   }
+}
+
+/** A new revision is always later than the ones it replaces. */
+function after(known: Record<string, string | null>): number {
+  return Math.max(Date.now(), ...Object.values(known).map((v) => revTime(v ?? undefined) + 1));
 }
 
 function bad(error: string, status = 400) {
@@ -82,13 +92,23 @@ export async function POST(req: NextRequest) {
       const rec: Record<string, string> = {};
       const revs: Record<string, string> = {};
       const refused: string[] = [];
-      let n = Date.now();
-      for (const it of items as { key?: unknown; value?: unknown }[]) {
+      const stale: string[] = [];
+      const list = items as { key?: unknown; value?: unknown; base?: unknown; emptied?: unknown }[];
+      const names = list.map((it) => String(it?.key ?? ""));
+      if (!names.every((k) => KEY_RE.test(k))) return bad("Bad record.");
+      const known = fieldsObject(names, await r.hmget(K.rev, ...names));
+      let n = after(known);
+      for (const it of list) {
         const key = String(it?.key ?? "");
-        if (!KEY_RE.test(key) || typeof it?.value !== "string") return bad("Bad record.");
+        if (typeof it?.value !== "string") return bad("Bad record.");
+        if (typeof it.base === "string" && it.base !== (known[key] ?? "")) {
+          stale.push(key);
+          continue;
+        }
         // An empty work screen never replaces one with items (11 Nov 2026:
         // a browser that had just opened wiped the cloud's work screen).
-        if (key === "current" && isEmptyWork(it.value)) {
+        const emptied = it.emptied === true && typeof it.base === "string";
+        if (key === "current" && !emptied && isEmptyWork(it.value)) {
           const stored = (await r.hget(K.rec, key)) as string | null;
           if (stored && !isEmptyWork(stored)) {
             refused.push(key);
@@ -98,12 +118,12 @@ export async function POST(req: NextRequest) {
         rec[key] = it.value;
         revs[key] = String(n++); // strictly increasing within one write
       }
-      if (!Object.keys(rec).length) return NextResponse.json({ ok: true, revs, refused });
+      if (!Object.keys(rec).length) return NextResponse.json({ ok: true, revs, refused, stale });
       const p = r.pipeline();
       p.hset(K.rec, rec);
       p.hset(K.rev, revs);
       await p.exec();
-      return NextResponse.json({ ok: true, revs, refused });
+      return NextResponse.json({ ok: true, revs, refused, stale });
     }
 
     if (body.action === "delete") {
@@ -111,7 +131,7 @@ export async function POST(req: NextRequest) {
       if (!keys.length) return NextResponse.json({ ok: true, revs: {} });
       if (keys.length > MAX_KEYS || !keys.every((k) => KEY_RE.test(k))) return bad("Bad keys.");
       const revs: Record<string, string> = {};
-      let n = Date.now();
+      let n = after(fieldsObject(keys, await r.hmget(K.rev, ...keys)));
       for (const k of keys) revs[k] = `-${n++}`;
       const p = r.pipeline();
       p.hdel(K.rec, ...keys);
