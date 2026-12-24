@@ -11,6 +11,7 @@ import { boundedFetch } from "@/lib/network";
 
 import { EBAY_CURRENCY, EBAY_MARKETPLACE_ID } from "./config";
 import type { CompsSummary, ListingResult } from "@/lib/types";
+import { closest, isOwnListing, matchLevel, matchProfile, matchQueries, type MatchLevel } from "./price-match";
 
 const EBAY_BROWSE_SEARCH =
   "https://api.ebay.com/buy/browse/v1/item_summary/search";
@@ -241,7 +242,14 @@ export async function searchComps(
   appToken: string,
   listing: ListingResult,
 ): Promise<CompsSummary> {
-  const query = buildCompQuery(listing);
+  // Up to four free searches, the most exact first (Olya, 24 Dec 2026).
+  const profile = matchProfile(listing);
+  const queries = matchQueries(listing, profile);
+  if (!queries.length) {
+    const plain = buildCompQuery(listing);
+    if (plain) queries.push(plain);
+  }
+  const query = queries[0] ?? "";
   const empty: CompsSummary = {
     ok: false,
     query,
@@ -253,9 +261,9 @@ export async function searchComps(
 
   const wantNew = isNewGrade(listing.condition);
   const cacheKey = JSON.stringify([
-    query,
+    queries,
+    listing.title,
     listing.condition,
-    listing.category_id,
     listing.item_specifics?.UPC,
     listing.item_specifics?.EAN,
     EBAY_CURRENCY,
@@ -263,12 +271,14 @@ export async function searchComps(
   ]);
   const cached = compsCache.get(cacheKey);
   if (cached && cached.expiresAt > Date.now()) return cached.summary;
-  const params = new URLSearchParams({
-    q: query,
-    limit: "50",
-    filter: `buyingOptions:{FIXED_PRICE},conditions:{${wantNew ? "NEW" : "USED"}},priceCurrency:${EBAY_CURRENCY}`,
-  });
-  if (listing.category_id) params.set("category_ids", listing.category_id);
+  // No category: her cards' categories and other sellers' differ too often,
+  // and the title already has to name the kind of item.
+  const paramsFor = (q: string) =>
+    new URLSearchParams({
+      q,
+      limit: "100",
+      filter: `buyingOptions:{FIXED_PRICE},conditions:{${wantNew ? "NEW" : "USED"}},priceCurrency:${EBAY_CURRENCY}`,
+    });
   const requestSearch = async (p: URLSearchParams) => {
     const resp = await boundedFetch(`${EBAY_BROWSE_SEARCH}?${p}`, {
       headers: {
@@ -288,57 +298,42 @@ export async function searchComps(
   let gtinMatched = false;
   let items: BrowseItem[] = [];
   if (gtin) {
-    const exact = new URLSearchParams(params);
+    const exact = paramsFor(query);
     exact.delete("q");
     exact.set("gtin", gtin);
     items = await requestSearch(exact);
     gtinMatched = items.length > 0;
   }
-  if (!items.length) items = await requestSearch(params);
-  const identifiers = compIdentifiers(listing);
+  if (!items.length) {
+    // One search that does not answer never loses the others.
+    const answers = await Promise.allSettled(queries.map((q) => requestSearch(paramsFor(q))));
+    const good = answers.filter((a) => a.status === "fulfilled");
+    if (!good.length) throw (answers[0] as PromiseRejectedResult).reason;
+    items = good.flatMap((a) => (a as PromiseFulfilledResult<BrowseItem[]>).value);
+  }
+  const levels = new Map<string, MatchLevel>();
   const seen = new Set<string>();
   const candidates = items.filter((it) => {
     if (!it.itemId || seen.has(it.itemId) || !it.itemWebUrl) return false;
     seen.add(it.itemId);
-    const title = String(it.title || "").toLowerCase();
+    const title = String(it.title || "");
+    // The same seller's card put up twice counts once.
+    const twin = `${title.toLowerCase().trim()}|${it.price?.value}`;
+    if (seen.has(twin)) return false;
+    seen.add(twin);
     if (!matchesApparelSize(title, listing)) return false;
-    // Require identifiers as complete tokens; R5 must not match R50.
-    const norm = (v: string) =>
-      " " +
-      v
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, " ")
-        .trim() +
-      " ";
-    if (
-      /^(mens|womens)_/.test(listing.category || "") &&
-      listing.item_type &&
-      !norm(listing.item_type)
-        .trim()
-        .split(/\s+/)
-        .every((word) => norm(title).includes(" " + word + " "))
-    )
-      return false;
     // GTIN retrieval matches the product identifier even when sellers omit it
-    // from their titles. Descriptive searches must retain distinguishing phrases.
-    if (gtinMatched) return true;
-    const terms = comparisonTerms(listing);
-    if (terms.length)
-      return terms.every((term) =>
-        norm(term)
-          .trim()
-          .split(/\s+/)
-          .every((word) => norm(title).includes(" " + word + " ")),
-      );
-    const nonGtin = identifiers.filter((id) => !/^\d{8,14}$/.test(id));
-    return (
-      nonGtin.every((id) => norm(title).includes(norm(id))) &&
-      (!listing.material ||
-        norm(title).includes(norm(String(listing.material))))
-    );
+    // from their titles.
+    if (isOwnListing(title, profile)) return false;
+    const level = gtinMatched ? "same" : matchLevel(title, profile);
+    levels.set(it.itemId, level);
+    return level !== null;
   });
-  const sources = candidates
-    .filter((it) => filterComps([it], listing.condition).length)
+  const priced = candidates.filter((it) => filterComps([it], listing.condition).length);
+  const near = gtinMatched
+    ? priced
+    : closest(priced.map((item) => ({ item, title: String(item.title || ""), level: levels.get(item.itemId!) ?? null })), profile);
+  const sources = near
     .map((it) => {
       const shipping = it.shippingOptions?.[0]?.shippingCost;
       const shippingPrice =
@@ -368,27 +363,27 @@ export async function searchComps(
         return false;
       }
     });
-  const prices = sources
-    .filter((s) => s.total !== undefined)
-    .map((s) => s.total!);
+  // Shipping worked out by the buyer's address is not in the answer: such a
+  // listing counts by its item price rather than not at all (24 Dec 2026).
+  const prices = sources.map((s) => s.total ?? s.price);
   const stats = compStats(prices);
+  const level = sources.length && sources.every((x) => levels.get(x.id) === "same") ? "same" : "similar";
   const summary: CompsSummary = {
     ok: stats.count > 0,
     query,
     ...stats,
-    confidence: Math.min(stats.confidence, gtinMatched ? 0.8 : 0.3),
+    confidence: Math.min(stats.confidence, gtinMatched ? 0.8 : level === "same" ? 0.6 : 0.3),
+    level,
     sources,
     checkedAt: new Date().toISOString(),
     matchBasis: gtinMatched
       ? "GTIN-matched asking prices"
-      : listing.search_terms?.length
-        ? "distinctive-title asking-price research"
-        : identifiers.length
-          ? "identifier-filtered asking prices"
-          : "broad asking-price research",
+      : level === "same"
+        ? "the same item by its name or number, asking prices"
+        : "similar items of the brand, asking prices",
     basis:
       stats.count > 0
-        ? `${stats.count} active ${wantNew ? "new" : "pre-owned"} listings matching “${query}” (item + known shipping; active asking prices, not sold; verify each match)`
+        ? `${stats.count} active ${wantNew ? "new" : "pre-owned"} ${level === "same" ? "listings of this item" : "similar listings"}, searched as “${query}” (item + shipping when eBay gives it; active asking prices, not sold; verify each match)`
         : "",
   };
   if (compsCache.size > COMPS_CACHE_MAX) compsCache.clear();

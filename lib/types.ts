@@ -170,6 +170,8 @@ export type PostStatus = "idle" | "posting" | "posted" | "error";
 // shown beside the AI's estimate so the seller prices with real data in view.
 export interface CompsSummary {
   ok: boolean;
+  /** The prices are of this very item (its name or number), or only of similar ones (24 Dec 2026). */
+  level?: "same" | "similar";
   sources?: {
     id: string;
     title: string;

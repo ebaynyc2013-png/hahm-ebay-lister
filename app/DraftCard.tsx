@@ -618,7 +618,7 @@ function DraftBody({ group: g, photoById, accountKey, onGroupEdit, onEdit, onRen
             })()}
             {g.comps?.ok && g.comps.median !== undefined && (
               <span className="hint" title={g.comps.basis}>
-                Market: {g.comps.count} similar, ${g.comps.low?.toFixed(0)}–${g.comps.high?.toFixed(0)} ·{" "}
+                Market: {g.comps.count} {g.comps.level === "same" ? "of this item" : "similar"}, ${g.comps.low?.toFixed(0)}–${g.comps.high?.toFixed(0)} ·{" "}
                 <button
                   type="button"
                   className="link-button"

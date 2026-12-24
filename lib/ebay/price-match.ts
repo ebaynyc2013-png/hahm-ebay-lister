@@ -1,0 +1,291 @@
+// Which eBay listings are the SAME item, or close enough to compare prices
+// with (Olya, 24 Dec 2026: "чтобы он находил больше цен"). The old check asked
+// for every word of the material, the style and all search phrases in one
+// title, and found nothing for any of her 26 cards.
+//
+// Two ways to count:
+//   "same":    the item has its own name or number (Radiant Elegance, Bonbi,
+//              190986CZ) and the listing's title carries it. A different model
+//              of the brand is never counted (Olya, 12 Dec 2026: another
+//              Pandora ring's price was shown as hers).
+//   "similar": no such name; the brand, the kind of item and most of its
+//              telling words agree.
+//
+// Plain functions: no storage, no network.
+
+import type { ListingResult } from "@/lib/types";
+
+const words = (v: unknown): string[] =>
+  String(v ?? "")
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[’']s\b/g, "")
+    .replace(/['’]/g, "")
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean);
+
+// One spelling for words sellers write in different ways.
+const SAME_WORD: Record<string, string> = {
+  "925": "silver", sterling: "silver", ss: "silver", s925: "silver",
+  crystal: "rhinestone", crystals: "rhinestone", rhinestones: "rhinestone", cz: "rhinestone", zirconia: "rhinestone",
+  diamonds: "diamond", hearts: "heart", spikes: "spike", studs: "studded",
+  sunglass: "eyeglass", sunglasses: "eyeglass", eyeglasses: "eyeglass", sunglasse: "eyeglass", glasses: "eyeglass",
+  colorblocked: "colorblock", zipper: "zip", gray: "grey", golden: "gold", embroidered: "embroidery", dangling: "dangle",
+  woolen: "wool", "585": "14k", "750": "18k", toes: "toe",
+};
+const same = (w: string) => SAME_WORD[w] ?? w;
+
+// Kinds of item: any word of a row stands for the others.
+const KINDS: string[][] = [
+  ["pump", "pumps", "heel", "heels", "stiletto", "stilettos"],
+  ["sandal", "sandals"],
+  ["boot", "boots", "booties"],
+  ["sneaker", "sneakers", "trainers"],
+  ["flat", "flats", "loafer", "loafers"],
+  ["dress", "gown"],
+  ["skirt", "skirts"],
+  ["shirt", "tee", "tshirt", "top", "blouse", "tank"],
+  ["sweater", "cardigan", "pullover", "jumper"],
+  ["jacket", "coat", "blazer"],
+  ["pants", "trousers", "jeans"],
+  ["ring", "rings", "band"],
+  ["earring", "earrings"],
+  ["necklace", "necklaces", "pendant", "choker"],
+  ["bracelet", "bracelets", "bangle", "cuff"],
+  ["brooch", "pin"],
+  ["case", "cases"],
+  ["keychain", "keyring", "key"],
+  ["palette", "palettes"],
+  ["scissors", "scissor", "shears"],
+  ["compact", "compacts"],
+  ["mirror", "mirrors"],
+  ["bag", "purse", "handbag", "tote", "clutch"],
+  ["wallet", "wallets"],
+];
+
+// Stones and metals set the price: a listing naming one hers does not have is
+// another piece.
+const STONES = new Set(
+  "diamond onyx amethyst sapphire ruby emerald topaz pearl pearls turquoise garnet peridot citrine opal morganite hematite malachite quartz aquamarine tanzanite lapis carnelian moonstone".split(" "),
+);
+const METALS = new Set("gold silver rose platinum 14k 18k 10k".split(" "));
+// Other kinds of necklace than a chain or a choker.
+const NECKLACE_PIECE = new Set("pendant locket amulet enhancer charm tag cross".split(" "));
+
+// Words that describe any item; the rest of a title that her search phrases
+// repeat is the item's own name.
+const DESCRIBES = new Set([
+  // A stone, a metal or a kind of item is never the item's own name.
+  ...STONES,
+  ...METALS,
+  ...KINDS.flat(),
+  ...(
+    "a an the and or with for of in on by to from w x new nwt nwob nib euc vintage antique retro y2k authentic genuine original retired rare style size sz us eu it uk mm cm in inch " +
+    "women womens woman men mens girls junior ladies unisex small medium large xs s m l xl xxl one os " +
+    "black white pink blue red green yellow purple brown beige cream ivory gray grey orange navy tan nude multicolor clear taupe burgundy teal gold silver bronze copper rose metallic tone tones plated color colors " +
+    "leather leatherette suede velvet wool silk cotton viscose nylon polyester cashmere linen lace denim satin metal steel stainless brass glass resin enamel fur mother pearl virgin blend stretch knit " +
+    "rhinestone stone stones pave halo cluster cubic double triple beaded beads bead round oval square heart floral flower daisy leaf spike drop dangle stud studded hoop station chain cable toggle braided braid pendant box " +
+    "mini midi maxi long short sleeve sleeves sleeveless front back full zip button v neck neckline bateau crew collar slit fit flare shift sheath pencil straight colorblock print printed logo lined fitted office chic modern racerback built bra gym vest athleisure workout sport activewear " +
+    "peep pointed toe toes round open block high low knee ankle buckle strap crossover lace up slip platform stiletto cuff d orsay dorsay " +
+    "magnetic hard semi soft lid puff powder loose vanity hand ornate eyeglass travel eye shadow liner eyeshadow set fine point sewing embroidery surgical bandage handle medical tempered ice support warmer thermal panel woven " +
+    "teardrop fob wristlet everyday classic statement cocktail mosaic dog cat bird crown scroll baroque heeled usa made western goth"
+  ).split(/\s+/),
+]);
+
+// A listing in none of her colors is a different item, unless it is the same model.
+const COLORS = new Set("black white pink blue red green yellow purple brown beige cream ivory grey orange navy tan nude burgundy teal bronze".split(" "));
+// Words that rule each other out: hers has one, the listing another.
+const OPPOSITES: string[][][] = [
+  [["peep toe", "open toe"], ["pointed toe", "pointed"], ["round toe"], ["almond toe"], ["square toe"]],
+  [["long sleeve", "long sleeves"], ["short sleeve", "short sleeves", "cap sleeve"], ["sleeveless"]],
+];
+const FABRICS = "suede leather wool silk viscose cotton cashmere velvet denim linen polyester".split(" ");
+// Another kind of footwear than hers, even when its title also says "heels".
+const FOOTWEAR = "boot boots bootie booties sandal sandals sneaker sneakers loafer loafers flats mule mules wedge wedges clog clogs slippers".split(" ");
+
+const kindOf = (w: string) => KINDS.find((row) => row.includes(w));
+
+export interface MatchProfile {
+  brand: string[];
+  /** Words any of which names this kind of item. */
+  kind: string[];
+  /** The item's own numbers: 190986cz, d0826634. */
+  codes: string[];
+  /** The item's own name: radiant elegance; bonbi. */
+  name: string[];
+  /** Its telling words: black, suede, studded, buckle, pointed. */
+  core: string[];
+  /** Everything known about it, to see what a listing has that hers does not. */
+  known: Set<string>;
+  jewelry: boolean;
+  own: Set<string>;
+  ownText: string;
+  sizes: string[];
+  colors: string[];
+}
+
+const isCode = (t: string) => t.length >= 5 && (t.match(/\d/g) ?? []).length >= 3 && !/^\d{1,4}(?:mm|cm|g|oz)$/.test(t);
+
+export function matchProfile(l: ListingResult): MatchProfile {
+  const spec = (l.item_specifics ?? {}) as Record<string, unknown>;
+  const val = (k: string) => {
+    const v = spec[k];
+    return Array.isArray(v) ? v.join(" ") : String(v ?? "");
+  };
+  const rawBrand = String(l.brand ?? "").trim();
+  const noBrand = !rawBrand || /^(?:no\s?brand|unbranded|unknown|handmade)$/i.test(rawBrand);
+  const brandWords = noBrand ? [] : words(rawBrand).filter((w) => !["and", "the", "of", "new", "york"].includes(w));
+  const brand = [...new Set(brandWords)];
+  const typeWords = words(l.item_type);
+  // The last word that names a kind ("Pendant Necklace", "Heeled Sandals").
+  const head = [...typeWords].reverse().find(kindOf) ?? [...words(l.title)].reverse().find(kindOf) ?? typeWords[typeWords.length - 1] ?? "";
+  const kind = head ? (kindOf(head) ?? [head]) : [];
+  const title = words(l.title).map(same);
+  const phrases = (l.search_terms ?? []).map((t) => words(t).map(same));
+  const sizeWords = new Set([...words(l.size), ...words(val("Size"))]);
+  const model = [val("Model"), val("MPN"), val("Style Code")].filter((v) => v && !/^(?:unknown|n\/?a|does not apply)$/i.test(v.trim()));
+  const codes = [...new Set(model.flatMap(words).filter(isCode))];
+  const skip = (w: string) => brand.includes(w) || kind.includes(w) || sizeWords.has(w) || codes.includes(w);
+  const inPhrases = new Set(phrases.flat());
+  let both = [...new Set(title.filter((w) => inPhrases.has(w) && !skip(w)))];
+  // A bare title: the search phrases alone say what the item is.
+  if (both.length < 2) both = [...new Set([...both, ...phrases.flat().filter((w) => !skip(w) && w.length > 2)])];
+  // A short model name ("R5", "Flynn") is part of the name.
+  const shortModel = model.flatMap((m) => (words(m).length <= 2 ? words(m) : [])).filter((w) => !isCode(w) && !/^\d+$/.test(w));
+  // Without a brand there is no telling whose model a word names.
+  const name = noBrand ? [] : [...new Set([...shortModel, ...both.filter((w) => !DESCRIBES.has(w) && !/^\d+$/.test(w) && w.length > 2)])];
+  const known = new Set(
+    [...title, ...phrases.flat(), ...words(l.material).map(same), ...Object.values(spec).flatMap((v) => words(Array.isArray(v) ? v.join(" ") : v).map(same))],
+  );
+  const jewelry = ["ring", "earring", "necklace", "bracelet", "brooch"].some((k) => kind.includes(k));
+  return {
+    brand,
+    kind,
+    codes,
+    name,
+    core: both.filter((w) => !/^\d+$/.test(w)),
+    known,
+    jewelry,
+    own: new Set(words(l.title)),
+    ownText: words(l.title).join(" "),
+    sizes: [...sizeWords],
+    colors: title.filter((w) => COLORS.has(w)),
+  };
+}
+
+export type MatchLevel = "same" | "similar" | null;
+
+/** Her own listing, already on eBay: its price says nothing about the market. */
+export function isOwnListing(title: string, p: MatchProfile): boolean {
+  const t = new Set(words(title));
+  if (t.size < 5 || p.own.size < 5) return false;
+  const shared = [...t].filter((w) => p.own.has(w)).length;
+  return shared / Math.max(t.size, p.own.size) >= 0.85;
+}
+
+export function matchLevel(title: string, p: MatchProfile): MatchLevel {
+  const raw = words(title);
+  const t = new Set([...raw, ...raw.map(same)]);
+  // The whole brand, except the double "MICHAEL Michael Kors" kind.
+  if (p.brand.length && !p.brand.every((w) => t.has(w))) return null;
+  if (isOwnListing(title, p)) return null;
+  // The kind of item, not something sold WITH it ("Eyeglasses … With Case").
+  if (p.kind.length) {
+    const at = raw.map((w, i) => (p.kind.includes(w) ? i : -1)).filter((i) => i >= 0);
+    if (!at.length) return null;
+    const before = (i: number) => raw.slice(Math.max(0, i - 3), i);
+    if (at.every((i) => before(i).some((w) => w === "with" || w === "w"))) return null;
+  }
+  const hasCode = p.codes.some((c) => t.has(c));
+  if (p.jewelry) {
+    // Stones and metals she does not have, or a stone she has that is missing.
+    for (const w of t) {
+      if ((STONES.has(w) || METALS.has(w)) && !p.known.has(w)) return null;
+    }
+    if (!hasCode) for (const s of STONES) if (p.own.has(s) && !t.has(s)) return null;
+    if (p.kind.includes("necklace") && ![...NECKLACE_PIECE].some((w) => p.own.has(w)) && [...NECKLACE_PIECE].some((w) => t.has(w)))
+      return null;
+  }
+  // Solid gold sets the price: hers has it, so must the listing.
+  if (p.jewelry && !hasCode && ["14k", "18k", "10k"].some((k) => p.own.has(k)) && !["14k", "18k", "10k", "gold"].some((k) => t.has(k)))
+    return null;
+  if (hasCode) return "same";
+  // Another number of the same make is another model (180986CZ, not 190986CZ).
+  const shape = (c: string) => c.replace(/\d/g, "9").replace(/[a-z]/g, "a");
+  const shapes = new Set(p.codes.map(shape));
+  if ([...t].some((w) => isCode(w) && shapes.has(shape(w)))) return null;
+  const share = (list: string[]) => list.filter((w) => t.has(w)).length / list.length;
+  if (p.name.length) return share(p.name) >= 0.6 ? "same" : null;
+  const mine = ` ${p.ownText} `;
+  const theirs = ` ${raw.join(" ")} `;
+  const says = (text: string, row: string[]) => row.some((x) => text.includes(` ${x} `));
+  for (const group of OPPOSITES) {
+    const hers = group.findIndex((row) => says(mine, row));
+    if (hers >= 0 && !says(theirs, group[hers]) && group.some((row, i) => i !== hers && says(theirs, row))) return null;
+  }
+  if (p.kind.some((k) => ["pumps", "sandals", "boots", "sneakers", "flats"].includes(k)))
+    for (const w of FOOTWEAR) if (t.has(w) && !p.own.has(w) && !p.kind.includes(w)) return null;
+  // Suede is not leather, wool is not silk: only when both titles say so.
+  const cloth = FABRICS.filter((w) => p.own.has(w));
+  if (!p.jewelry && cloth.length && FABRICS.some((w) => t.has(w)) && !cloth.some((w) => t.has(w))) return null;
+  const colors = [...t].filter((w) => COLORS.has(w));
+  if (p.colors.length && colors.length && !colors.some((w) => p.colors.includes(w))) return null;
+  if (!p.core.length) return p.brand.length ? "similar" : null;
+  return share(p.core) >= (p.brand.length ? 0.6 : 0.75) ? "similar" : null;
+}
+
+/**
+ * The closest of what matched. For the same item: when three or more listings
+ * also carry a rarer word of its name (the shade "Taupe Craze" among all
+ * "Color Design" palettes), only those. For similar ones: those that share the
+ * most telling words, taking the next-best only until there are six.
+ */
+export function closest<T>(found: { item: T; title: string; level: MatchLevel }[], p: MatchProfile): T[] {
+  const bag = (title: string) => {
+    const raw = words(title);
+    return new Set([...raw, ...raw.map(same)]);
+  };
+  let list = found.filter((x) => x.level).map((x) => ({ ...x, bag: bag(x.title) }));
+  const sure = list.filter((x) => x.level === "same");
+  if (sure.length) {
+    list = sure;
+    if (!list.some((x) => p.codes.some((c) => x.bag.has(c))))
+      for (const w of [...p.name].sort((a, b) => list.filter((x) => x.bag.has(a)).length - list.filter((x) => x.bag.has(b)).length)) {
+        const having = list.filter((x) => x.bag.has(w));
+        if (having.length >= 3) list = having;
+      }
+    return list.map((x) => x.item);
+  }
+  const score = (x: { bag: Set<string> }) => p.core.filter((w) => x.bag.has(w)).length;
+  const ranked = [...new Set(list.map(score))].sort((a, b) => b - a);
+  const out: typeof list = [];
+  for (const s of ranked) {
+    if (out.length >= 6) break;
+    out.push(...list.filter((x) => score(x) === s));
+  }
+  return out.map((x) => x.item);
+}
+
+/** Up to four free searches, the most exact first. */
+export function matchQueries(l: ListingResult, p = matchProfile(l)): string[] {
+  const brand = p.brand.length ? String(l.brand).trim().replace(/^(\w+)\s+\1\b/i, "$1") : "";
+  const kind = p.kind.find((w) => words(l.item_type).includes(w) || words(l.title).includes(w)) ?? p.kind[0] ?? "";
+  const join = (...parts: string[]) => parts.filter(Boolean).join(" ").replace(/\s+/g, " ").trim().slice(0, 100);
+  // Her own spelling, not the one used for comparing ("CZ", not "rhinestone").
+  const spelled = (w: string) => words(l.title).find((x) => same(x) === w && x !== "ss") ?? w;
+  const withBrand = (t: string) => (!brand || words(t).some((w) => p.brand.includes(w)) ? t : `${brand} ${t}`);
+  const out = [
+    ...(brand ? p.codes.slice(0, 1).map((c) => join(brand, c.toUpperCase())) : []),
+    ...(p.name.length ? [join(brand, ...p.name.slice(0, 3).map(spelled), kind)] : []),
+    ...(l.search_terms ?? []).slice(0, 2).map(withBrand).map((t) => join(t)),
+    ...(p.core.length ? [join(brand, ...p.core.slice(0, 3).map(spelled), kind)] : [join(brand, kind)]),
+  ];
+  const seen = new Set<string>();
+  return out
+    .filter((q) => {
+      const k = words(q).sort().join(" ");
+      return k && !seen.has(k) && Boolean(seen.add(k));
+    })
+    .slice(0, 4);
+}

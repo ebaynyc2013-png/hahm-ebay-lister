@@ -267,7 +267,7 @@ export function ListingCard({
               </div>
               {group.comps?.ok && group.comps.median !== undefined && (
                 <span className="comps-line" title={group.comps.basis}>
-                  Market: {group.comps.count} similar active listings, $
+                  Market: {group.comps.count} {group.comps.level === "same" ? "active listings of this item" : "similar active listings"}, $
                   {group.comps.low?.toFixed(0)}–${group.comps.high?.toFixed(0)}
                   {" · "}
                   <button
