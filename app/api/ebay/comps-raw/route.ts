@@ -1,0 +1,66 @@
+import { NextRequest, NextResponse } from "next/server";
+import { guardApiRequest, safeErrorResponse } from "@/lib/api-guard";
+import { EBAY_CURRENCY, EBAY_MARKETPLACE_ID, isEbayAppConfigured } from "@/lib/ebay/config";
+import { appToken } from "@/lib/ebay/taxonomy";
+import { searchComps } from "@/lib/ebay/comps";
+import { boundedFetch } from "@/lib/network";
+import type { ListingResult } from "@/lib/types";
+
+// TEST COPY ONLY (Olya, 24 Dec 2026): what eBay's free search gives for a few
+// queries, beside what the price check makes of the same listing. Only reads
+// eBay's public listings; no AI, no cost.
+export const maxDuration = 30;
+
+interface Query {
+  q: string;
+  category?: string;
+  condition?: "NEW" | "USED";
+}
+
+export async function POST(req: NextRequest) {
+  if (process.env.VERCEL_ENV === "production")
+    return NextResponse.json({ ok: false, error: "Not here." }, { status: 404 });
+  const denied = guardApiRequest(req);
+  if (denied) return denied;
+  if (!isEbayAppConfigured())
+    return NextResponse.json({ ok: false, error: "eBay isn't configured." }, { status: 200 });
+  try {
+    const body = (await req.json()) as { listing: ListingResult; queries?: Query[] };
+    const token = await appToken();
+    const comps = await searchComps(token, body.listing);
+    const raw = await Promise.all(
+      (body.queries ?? []).slice(0, 5).map(async (x) => {
+        const p = new URLSearchParams({
+          q: String(x.q).slice(0, 100),
+          limit: "50",
+          filter: `buyingOptions:{FIXED_PRICE},priceCurrency:${EBAY_CURRENCY}${x.condition ? `,conditions:{${x.condition}}` : ""}`,
+        });
+        if (x.category) p.set("category_ids", String(x.category));
+        const r = await boundedFetch(`https://api.ebay.com/buy/browse/v1/item_summary/search?${p}`, {
+          headers: {
+            Authorization: `Bearer ${token}`,
+            Accept: "application/json",
+            "X-EBAY-C-MARKETPLACE-ID": EBAY_MARKETPLACE_ID,
+          },
+        });
+        const d = await r.json().catch(() => null);
+        return {
+          ...x,
+          status: r.status,
+          total: d?.total ?? 0,
+          items: ((d?.itemSummaries ?? []) as Record<string, any>[]).map((it) => ({
+            id: it.itemId,
+            t: it.title,
+            p: Number(it.price?.value),
+            s: it.shippingOptions?.[0]?.shippingCost?.value,
+            c: it.conditionId,
+            cat: it.leafCategoryIds?.[0],
+          })),
+        };
+      }),
+    );
+    return NextResponse.json({ ok: true, comps, raw });
+  } catch (e) {
+    return safeErrorResponse("ebay/comps-raw", e, "eBay's search did not answer.");
+  }
+}
