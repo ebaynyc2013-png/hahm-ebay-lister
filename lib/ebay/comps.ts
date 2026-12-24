@@ -11,7 +11,7 @@ import { boundedFetch } from "@/lib/network";
 
 import { EBAY_CURRENCY, EBAY_MARKETPLACE_ID } from "./config";
 import type { CompsSummary, ListingResult } from "@/lib/types";
-import { isOwnListing, matchLevel, matchProfile, matchQueries, type MatchLevel } from "./price-match";
+import { closest, isOwnListing, matchLevel, matchProfile, matchQueries, type MatchLevel } from "./price-match";
 
 const EBAY_BROWSE_SEARCH =
   "https://api.ebay.com/buy/browse/v1/item_summary/search";
@@ -325,8 +325,11 @@ export async function searchComps(
     levels.set(it.itemId, level);
     return level !== null;
   });
-  const sources = candidates
-    .filter((it) => filterComps([it], listing.condition).length)
+  const priced = candidates.filter((it) => filterComps([it], listing.condition).length);
+  const near = gtinMatched
+    ? priced
+    : closest(priced.map((item) => ({ item, title: String(item.title || ""), level: levels.get(item.itemId!) ?? null })), profile);
+  const sources = near
     .map((it) => {
       const shipping = it.shippingOptions?.[0]?.shippingCost;
       const shippingPrice =

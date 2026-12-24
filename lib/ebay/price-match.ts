@@ -32,7 +32,7 @@ const SAME_WORD: Record<string, string> = {
   diamonds: "diamond", hearts: "heart", spikes: "spike", studs: "studded",
   sunglass: "eyeglass", sunglasses: "eyeglass", eyeglasses: "eyeglass", sunglasse: "eyeglass", glasses: "eyeglass",
   colorblocked: "colorblock", zipper: "zip", gray: "grey", golden: "gold", embroidered: "embroidery", dangling: "dangle",
-  pullover: "pullover", woolen: "wool",
+  woolen: "wool", "585": "14k", "750": "18k", toes: "toe",
 };
 const same = (w: string) => SAME_WORD[w] ?? w;
 
@@ -75,8 +75,12 @@ const NECKLACE_PIECE = new Set("pendant locket amulet enhancer charm tag cross".
 
 // Words that describe any item; the rest of a title that her search phrases
 // repeat is the item's own name.
-const DESCRIBES = new Set(
-  (
+const DESCRIBES = new Set([
+  // A stone, a metal or a kind of item is never the item's own name.
+  ...STONES,
+  ...METALS,
+  ...KINDS.flat(),
+  ...(
     "a an the and or with for of in on by to from w x new nwt nwob nib euc vintage antique retro y2k authentic genuine original retired rare style size sz us eu it uk mm cm in inch " +
     "women womens woman men mens girls junior ladies unisex small medium large xs s m l xl xxl one os " +
     "black white pink blue red green yellow purple brown beige cream ivory gray grey orange navy tan nude multicolor clear taupe burgundy teal gold silver bronze copper rose metallic tone tones plated color colors " +
@@ -85,9 +89,19 @@ const DESCRIBES = new Set(
     "mini midi maxi long short sleeve sleeves sleeveless front back full zip button v neck neckline bateau crew collar slit fit flare shift sheath pencil straight colorblock print printed logo lined fitted office chic modern racerback built bra gym vest athleisure workout sport activewear " +
     "peep pointed toe toes round open block high low knee ankle buckle strap crossover lace up slip platform stiletto cuff d orsay dorsay " +
     "magnetic hard semi soft lid puff powder loose vanity hand ornate eyeglass travel eye shadow liner eyeshadow set fine point sewing embroidery surgical bandage handle medical tempered ice support warmer thermal panel woven " +
-    "teardrop fob wristlet everyday classic elegant statement cocktail"
+    "teardrop fob wristlet everyday classic statement cocktail mosaic dog cat bird crown scroll baroque heeled usa made western goth"
   ).split(/\s+/),
-);
+]);
+
+// A listing in none of her colors is a different item, unless it is the same model.
+const COLORS = new Set("black white pink blue red green yellow purple brown beige cream ivory grey orange navy tan nude burgundy teal bronze".split(" "));
+// Words that rule each other out: hers has one, the listing another.
+const OPPOSITES: string[][][] = [
+  [["peep toe", "open toe"], ["pointed toe", "pointed"], ["round toe"], ["almond toe"], ["square toe"]],
+  [["long sleeve", "long sleeves"], ["short sleeve", "short sleeves", "cap sleeve"], ["sleeveless"]],
+];
+// Another kind of footwear than hers, even when its title also says "heels".
+const FOOTWEAR = "boot boots bootie booties sandal sandals sneaker sneakers loafer loafers flats mule mules wedge wedges clog clogs slippers".split(" ");
 
 const kindOf = (w: string) => KINDS.find((row) => row.includes(w));
 
@@ -105,7 +119,9 @@ export interface MatchProfile {
   known: Set<string>;
   jewelry: boolean;
   own: Set<string>;
+  ownText: string;
   sizes: string[];
+  colors: string[];
 }
 
 const isCode = (t: string) => t.length >= 5 && (t.match(/\d/g) ?? []).length >= 3 && !/^\d{1,4}(?:mm|cm|g|oz)$/.test(t);
@@ -129,14 +145,15 @@ export function matchProfile(l: ListingResult): MatchProfile {
   const sizeWords = new Set([...words(l.size), ...words(val("Size"))]);
   const model = [val("Model"), val("MPN"), val("Style Code")].filter((v) => v && !/^(?:unknown|n\/?a|does not apply)$/i.test(v.trim()));
   const codes = [...new Set(model.flatMap(words).filter(isCode))];
-  const skip = (w: string) => brand.includes(w) || kind.includes(w) || typeWords.includes(w) || sizeWords.has(w) || codes.includes(w);
+  const skip = (w: string) => brand.includes(w) || kind.includes(w) || sizeWords.has(w) || codes.includes(w);
   const inPhrases = new Set(phrases.flat());
   let both = [...new Set(title.filter((w) => inPhrases.has(w) && !skip(w)))];
   // A bare title: the search phrases alone say what the item is.
   if (both.length < 2) both = [...new Set([...both, ...phrases.flat().filter((w) => !skip(w) && w.length > 2)])];
   // A short model name ("R5", "Flynn") is part of the name.
   const shortModel = model.flatMap((m) => (words(m).length <= 2 ? words(m) : [])).filter((w) => !isCode(w) && !/^\d+$/.test(w));
-  const name = [...new Set([...shortModel, ...both.filter((w) => !DESCRIBES.has(w) && !/^\d+$/.test(w) && w.length > 2)])];
+  // Without a brand there is no telling whose model a word names.
+  const name = noBrand ? [] : [...new Set([...shortModel, ...both.filter((w) => !DESCRIBES.has(w) && !/^\d+$/.test(w) && w.length > 2)])];
   const known = new Set(
     [...title, ...phrases.flat(), ...words(l.material).map(same), ...Object.values(spec).flatMap((v) => words(Array.isArray(v) ? v.join(" ") : v).map(same))],
   );
@@ -150,7 +167,9 @@ export function matchProfile(l: ListingResult): MatchProfile {
     known,
     jewelry,
     own: new Set(words(l.title)),
+    ownText: words(l.title).join(" "),
     sizes: [...sizeWords],
+    colors: title.filter((w) => COLORS.has(w)),
   };
 }
 
@@ -187,6 +206,9 @@ export function matchLevel(title: string, p: MatchProfile): MatchLevel {
     if (p.kind.includes("necklace") && ![...NECKLACE_PIECE].some((w) => p.own.has(w)) && [...NECKLACE_PIECE].some((w) => t.has(w)))
       return null;
   }
+  // Solid gold sets the price: hers has it, so must the listing.
+  if (p.jewelry && !hasCode && ["14k", "18k", "10k"].some((k) => p.own.has(k)) && !["14k", "18k", "10k", "gold"].some((k) => t.has(k)))
+    return null;
   if (hasCode) return "same";
   // Another number of the same make is another model (180986CZ, not 190986CZ).
   const shape = (c: string) => c.replace(/\d/g, "9").replace(/[a-z]/g, "a");
@@ -194,8 +216,51 @@ export function matchLevel(title: string, p: MatchProfile): MatchLevel {
   if ([...t].some((w) => isCode(w) && shapes.has(shape(w)))) return null;
   const share = (list: string[]) => list.filter((w) => t.has(w)).length / list.length;
   if (p.name.length) return share(p.name) >= 0.6 ? "same" : null;
+  const mine = ` ${p.ownText} `;
+  const theirs = ` ${raw.join(" ")} `;
+  const says = (text: string, row: string[]) => row.some((x) => text.includes(` ${x} `));
+  for (const group of OPPOSITES) {
+    const hers = group.findIndex((row) => says(mine, row));
+    if (hers >= 0 && !says(theirs, group[hers]) && group.some((row, i) => i !== hers && says(theirs, row))) return null;
+  }
+  if (p.kind.some((k) => ["pumps", "sandals", "boots", "sneakers", "flats"].includes(k)))
+    for (const w of FOOTWEAR) if (t.has(w) && !p.own.has(w) && !p.kind.includes(w)) return null;
+  const colors = [...t].filter((w) => COLORS.has(w));
+  if (p.colors.length && colors.length && !colors.some((w) => p.colors.includes(w))) return null;
   if (!p.core.length) return p.brand.length ? "similar" : null;
   return share(p.core) >= (p.brand.length ? 0.6 : 0.75) ? "similar" : null;
+}
+
+/**
+ * The closest of what matched. For the same item: when three or more listings
+ * also carry a rarer word of its name (the shade "Taupe Craze" among all
+ * "Color Design" palettes), only those. For similar ones: those that share the
+ * most telling words, taking the next-best only until there are six.
+ */
+export function closest<T>(found: { item: T; title: string; level: MatchLevel }[], p: MatchProfile): T[] {
+  const bag = (title: string) => {
+    const raw = words(title);
+    return new Set([...raw, ...raw.map(same)]);
+  };
+  let list = found.filter((x) => x.level).map((x) => ({ ...x, bag: bag(x.title) }));
+  const sure = list.filter((x) => x.level === "same");
+  if (sure.length) {
+    list = sure;
+    if (!list.some((x) => p.codes.some((c) => x.bag.has(c))))
+      for (const w of [...p.name].sort((a, b) => list.filter((x) => x.bag.has(a)).length - list.filter((x) => x.bag.has(b)).length)) {
+        const having = list.filter((x) => x.bag.has(w));
+        if (having.length >= 3) list = having;
+      }
+    return list.map((x) => x.item);
+  }
+  const score = (x: { bag: Set<string> }) => p.core.filter((w) => x.bag.has(w)).length;
+  const ranked = [...new Set(list.map(score))].sort((a, b) => b - a);
+  const out: typeof list = [];
+  for (const s of ranked) {
+    if (out.length >= 6) break;
+    out.push(...list.filter((x) => score(x) === s));
+  }
+  return out.map((x) => x.item);
 }
 
 /** Up to four free searches, the most exact first. */
@@ -203,12 +268,14 @@ export function matchQueries(l: ListingResult, p = matchProfile(l)): string[] {
   const brand = p.brand.length ? String(l.brand).trim().replace(/^(\w+)\s+\1\b/i, "$1") : "";
   const kind = p.kind.find((w) => words(l.item_type).includes(w) || words(l.title).includes(w)) ?? p.kind[0] ?? "";
   const join = (...parts: string[]) => parts.filter(Boolean).join(" ").replace(/\s+/g, " ").trim().slice(0, 100);
+  // Her own spelling, not the one used for comparing ("CZ", not "rhinestone").
+  const spelled = (w: string) => words(l.title).find((x) => same(x) === w && x !== "ss") ?? w;
   const withBrand = (t: string) => (!brand || words(t).some((w) => p.brand.includes(w)) ? t : `${brand} ${t}`);
   const out = [
     ...(brand ? p.codes.slice(0, 1).map((c) => join(brand, c.toUpperCase())) : []),
-    ...(p.name.length ? [join(brand, ...p.name.slice(0, 3), kind)] : []),
+    ...(p.name.length ? [join(brand, ...p.name.slice(0, 3).map(spelled), kind)] : []),
     ...(l.search_terms ?? []).slice(0, 2).map(withBrand).map((t) => join(t)),
-    ...(p.core.length ? [join(brand, ...p.core.slice(0, 3), kind)] : [join(brand, kind)]),
+    ...(p.core.length ? [join(brand, ...p.core.slice(0, 3).map(spelled), kind)] : [join(brand, kind)]),
   ];
   const seen = new Set<string>();
   return out
