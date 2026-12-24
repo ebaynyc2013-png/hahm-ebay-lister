@@ -1,15 +1,17 @@
 "use client";
 import { useState } from "react";
 import type { HistoryEntry } from "@/lib/history-store";
+import type { PublishedRow } from "@/lib/work-screen";
 import { ConfirmWindow } from "./ConfirmWindow";
 import { canErase } from "@/lib/erase-card";
 
+type PublishedEntry = PublishedRow<HistoryEntry>;
+
 interface Props {
-  entries: HistoryEntry[];
+  entries: PublishedEntry[];
   /** The card being returned right now, if any. */
   busyId?: string;
-  error?: string;
-  onReturn: (entry: HistoryEntry) => void;
+  onReturn: (entry: PublishedEntry) => void;
   onDelete: (entry: HistoryEntry) => void;
   /** "Уже на eBay, стереть всё": the card and its photos, here and in the cloud. */
   onErase: (entry: HistoryEntry) => void;
@@ -18,34 +20,28 @@ interface Props {
 }
 
 /**
- * Cards that have left the work screen. Each one can come back to work with
+ * The items on eBay (Olya, 24 Dec 2026: what is not on eBay yet is in "Drafts"
+ * at the top of the page). Each one can come back to work with
  * its fields and photos, be deleted from History, or — only a card marked
  * Published on eBay — be erased for good with its photos, here and in the
  * cloud (Olya, 16 Dec 2026). Both ask Да / Нет first in a window that is part of the page
  * (a browser confirm() dialog would freeze automated sessions).
  */
-export function HistoryPanel({ entries, busyId, error, onReturn, onDelete, onErase, note }: Props) {
+export function HistoryPanel({ entries, busyId, onReturn, onDelete, onErase, note }: Props) {
   const [asking, setAsking] = useState<{ id: string; kind: "delete" | "erase" } | null>(null);
-  if (!entries.length && !error && !note) return null;
+  if (!entries.length && !note) return null;
   const askingEntry = asking ? entries.find((e) => e.id === asking.id) : undefined;
   return (
     <section className="history-panel" aria-label="History">
       <details>
         <summary>
-          🗂 History — {entries.length} saved{" "}
-          {entries.length === 1 ? "card" : "cards"}
+          🗂 History — {entries.length} on eBay
         </summary>
         <p className="history-hint">
-          Every written listing is kept here on this computer after it leaves
-          the work screen. Cards not yet on eBay keep their full photos, so you
-          can return them to work, finish and publish them.
+          Items already on eBay. Everything not on eBay yet is in Drafts, at the
+          top of the page.
         </p>
         {note && <p className="history-note" role="status">{note}</p>}
-        {error && (
-          <p className="history-error" role="alert">
-            {error}
-          </p>
-        )}
         <ul className="history-list">
           {entries.map((e) => (
             <li key={e.id} className="history-item">
@@ -99,9 +95,12 @@ export function HistoryPanel({ entries, busyId, error, onReturn, onDelete, onEra
                       Уже на eBay, стереть всё
                     </button>
                   )}
-                  <button type="button" onClick={() => setAsking({ id: e.id, kind: "delete" })}>
-                    Delete
-                  </button>
+                  {/* One on the work screen would only come back from there. */}
+                  {!e.inWork && (
+                    <button type="button" onClick={() => setAsking({ id: e.id, kind: "delete" })}>
+                      Delete
+                    </button>
+                  )}
                 </span>
               </div>
             </li>

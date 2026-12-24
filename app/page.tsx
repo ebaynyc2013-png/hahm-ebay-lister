@@ -55,9 +55,11 @@ import { ModelSelector } from "./ModelSelector";
 import { ReviewBoard } from "./ReviewBoard";
 import { DraftScreen } from "./DraftScreen";
 import { PhotoViewer, openOnKey } from "./PhotoViewer";
+import { DraftsButton } from "./DraftsButton";
 import { HistoryPanel } from "./HistoryPanel";
 import {
   historyPhotoIds,
+  draftsAndPublished,
   isWritten,
   itemsScreenGroups,
   photosWithout,
@@ -228,6 +230,9 @@ export default function Home() {
   const [photoNote, setPhotoNote] = useState("");
   const historyIds = useMemo(() => historyPhotoIds(history), [history]);
   const [historyError, setHistoryError] = useState("");
+  // The "Drafts" list under the big button (Olya, 24 Dec 2026). Not part of
+  // the saved work: it only opens and closes on this page.
+  const [draftsOpen, setDraftsOpen] = useState(false);
   const [returningId, setReturningId] = useState<string>();
   const inFlight = useRef(new Set<string>());
   const inputRef = useRef<HTMLInputElement>(null);
@@ -596,6 +601,8 @@ export default function Home() {
       // The drafts screen opens on this item (Olya, 16 Dec 2026).
       setDraftFocus({ id: group.id, at: Date.now() });
       setStep("listings");
+      setDraftsOpen(false);
+      window.scrollTo({ top: 0 });
       const listing = group.listing;
       if (
         listing?.category_id &&
@@ -2169,7 +2176,15 @@ export default function Home() {
   );
   const reviewOrphans = useMemo(() => reviewOrphanIds(orphanIds, historyIds), [orphanIds, historyIds]);
   const itemsGroups = useMemo(() => itemsScreenGroups(groups), [groups]);
-  const writtenCount = useMemo(() => groups.filter(isWritten).length, [groups]);
+  // "Drafts": all that is not on eBay yet; "History": only what is (24 Dec 2026).
+  const lists = useMemo(() => draftsAndPublished(groups, history), [groups, history]);
+  /** Open an item that is on the drafts screen already; nothing is replaced. */
+  const openOnScreen = (id: string) => {
+    setDraftFocus({ id, at: Date.now() });
+    setStep("listings");
+    setDraftsOpen(false);
+    window.scrollTo({ top: 0 });
+  };
   const usableGroups = useMemo(
     // A written draft stays on the screen with no photos too: "Убрать все фото"
     // takes the photos off, never the listing (23 Dec 2026).
@@ -2177,9 +2192,18 @@ export default function Home() {
     [groups],
   );
   // The drafts screen leaves out "Not now" items nobody wrote yet: they wait
-  // on the items screen (Olya, 14 Dec 2026).
+  // on the items screen (Olya, 14 Dec 2026). One that has a text, is being
+  // written or failed is always here, so "Drafts" can open it (24 Dec 2026).
   const draftGroups = useMemo(
-    () => usableGroups.filter((g) => !(g.writeMode === "later" && g.status !== "done")),
+    () =>
+      usableGroups.filter(
+        (g) =>
+          isWritten(g) ||
+          g.status === "writing" ||
+          g.status === "queued" ||
+          g.status === "error" ||
+          !(g.writeMode === "later" && g.status !== "done"),
+      ),
     [usableGroups],
   );
 
@@ -2243,6 +2267,18 @@ export default function Home() {
 
       <EbayConnect />
 
+      <DraftsButton
+        rows={lists.drafts}
+        ready={historyReady}
+        open={draftsOpen}
+        onToggle={() => setDraftsOpen((o) => !o)}
+        thumbOf={(r) => photoById(r.group.photoIds[0])?.previewUrl ?? r.card?.thumb}
+        busyId={returningId}
+        error={historyError}
+        onOpen={(r) => (r.onScreen || !r.card ? openOnScreen(r.id) : void returnToWork(r.card))}
+        onDelete={(e) => void removeFromHistory(e)}
+      />
+
       {step === "upload" && (
         <>
           <section className="hero">
@@ -2300,16 +2336,6 @@ export default function Home() {
                 onChange={(e) => void addFiles(e.target.files)}
               />
             </div>
-
-            {writtenCount > 0 && (
-              <p className="field-hint">
-                {writtenCount} written {writtenCount === 1 ? "draft" : "drafts"} and
-                their photos are on the drafts screen and in History, not here.{" "}
-                <button type="button" className="btn btn-ghost" onClick={() => setStep("listings")}>
-                  Open drafts →
-                </button>
-              </p>
-            )}
 
             {upPhotos.length > 0 && (
               <div className="thumbs" aria-label="Selected photos">
@@ -2473,7 +2499,7 @@ export default function Home() {
           onSaveHistory={async (groupId) => {
             // Saved: what she changed on it is learned (18 Nov 2026).
             void learnFrom(groupId);
-            // "Save to History" (12 Nov 2026): save now, send to the cloud now,
+            // "Save draft" (12 Nov 2026): save now, send to the cloud now,
             // and say so. It is saved on every change anyway.
             try {
               await saveToHistory(groupsRef.current, photosRef.current);
@@ -2491,13 +2517,10 @@ export default function Home() {
       )}
 
       <HistoryPanel
-        // A card on the work screen right now is not shown twice.
-        entries={history.filter(
-          (e) => !groups.some((g) => g.id === e.id && g.listing),
-        )}
+        // Only what is on eBay; everything else is in "Drafts" at the top.
+        entries={lists.published}
         busyId={returningId}
-        error={historyError}
-        onReturn={(e) => void returnToWork(e)}
+        onReturn={(e) => (e.onScreen ? openOnScreen(e.id) : void returnToWork(e))}
         onDelete={(e) => void removeFromHistory(e)}
         onErase={(e) => void eraseEverywhere(e)}
         note={historyNote}

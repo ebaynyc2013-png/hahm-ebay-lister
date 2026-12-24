@@ -470,7 +470,7 @@ test("shows the AI's category with alternates; tapping one refills that category
   await expect(radios.nth(0)).toBeChecked();
 });
 
-test("a written card survives the next batch in History and returns to work", async ({
+test("a written card survives the next batch in Drafts and opens for work", async ({
   page,
 }) => {
   const errors: string[] = [];
@@ -486,42 +486,42 @@ test("a written card survives the next batch in History and returns to work", as
   await page.getByRole("button", { name: "These photos are one item" }).click();
   await expect(page.locator(".title-input")).toHaveCount(0);
 
-  const history = page.getByRole("region", { name: "History" });
-  await expect(history).toContainText("History — 1 saved card");
-  await history.locator("summary").click();
-  await expect(history).toContainText("Canon R5 Camera Body");
-  await expect(history).toContainText("Not published yet");
+  const drafts = page.getByRole("region", { name: "Drafts" });
+  await expect(drafts.locator(".drafts-count")).toHaveText("1");
+  await drafts.locator(".drafts-button").click();
+  await expect(drafts).toContainText("Canon R5 Camera Body");
+  await expect(drafts).toContainText("Not on eBay yet");
+  // History is only for what is on eBay.
+  await expect(page.getByRole("region", { name: "History" })).toHaveCount(0);
 
   // It is kept on this computer: still there after a reload.
   await page.reload();
-  await expect(page.getByRole("region", { name: "History" })).toContainText(
-    "History — 1 saved card",
-  );
+  await expect(drafts.locator(".drafts-count")).toHaveText("1");
 
   // Back to work, with the seller's edit and its photos.
-  await page.getByRole("region", { name: "History" }).locator("summary").click();
-  await page.getByRole("button", { name: "↩ Return to work" }).click();
+  await drafts.locator(".drafts-button").click();
+  await drafts.locator(".drafts-open").click();
   await expect(page.locator(".title-input")).toHaveValue("Canon R5 Camera Body");
-  await expect(page.getByRole("region", { name: "History" })).toHaveCount(0);
+  await expect(drafts.locator(".drafts-count")).toHaveText("1");
+  await expect(drafts.locator(".drafts-list")).toHaveCount(0);
 
-  // Deleting from History asks Да / Нет first, in a window on the page.
+  // Deleting a saved draft asks Да / Нет first, in a window on the page.
   await page.getByRole("button", { name: "← Back to items" }).click();
   await page.getByRole("button", { name: "← Back to photos" }).click();
   await page.getByRole("button", { name: "These photos are one item" }).click();
-  const again = page.getByRole("region", { name: "History" });
-  await again.locator("summary").click();
-  await again.getByRole("button", { name: "Delete" }).click();
+  await drafts.locator(".drafts-button").click();
+  await drafts.getByRole("button", { name: "Delete" }).click();
   const ask = page.getByRole("dialog");
-  await expect(ask).toContainText("Вы точно хотите удалить эту карточку из History?");
+  await expect(ask).toContainText("Вы точно хотите удалить этот черновик?");
   await ask.getByRole("button", { name: "Нет" }).click();
-  await expect(again).toContainText("Canon R5 Camera Body");
-  await again.getByRole("button", { name: "Delete" }).click();
+  await expect(drafts).toContainText("Canon R5 Camera Body");
+  await drafts.getByRole("button", { name: "Delete" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Да" }).click();
-  await expect(page.getByRole("region", { name: "History" })).toHaveCount(0);
+  await expect(drafts.locator(".drafts-count")).toHaveText("0");
   expect(errors).toEqual([]);
 });
 
-test("a card returned from History a day later gets a fresh category check at no AI cost", async ({
+test("a draft opened a day later gets a fresh category check at no AI cost", async ({
   page,
 }) => {
   await page.clock.install();
@@ -530,7 +530,8 @@ test("a card returned from History a day later gets a fresh category check at no
   await page.getByRole("button", { name: "← Back to items" }).click();
   await page.getByRole("button", { name: "← Back to photos" }).click();
   await page.getByRole("button", { name: "These photos are one item" }).click();
-  await expect(page.getByRole("region", { name: "History" })).toBeVisible();
+  const drafts = page.getByRole("region", { name: "Drafts" });
+  await expect(drafts.locator(".drafts-count")).toHaveText("1");
 
   const sent: any[] = [];
   await page.route("**/api/ebay/prepare", (r) => {
@@ -553,9 +554,8 @@ test("a card returned from History a day later gets a fresh category check at no
     });
   });
   await page.clock.fastForward("25:00:00");
-  const history = page.getByRole("region", { name: "History" });
-  await history.locator("summary").click();
-  await history.getByRole("button", { name: "↩ Return to work" }).click();
+  await drafts.locator(".drafts-button").click();
+  await drafts.locator(".drafts-open").click();
   await expect.poll(() => sent.length).toBe(1);
   expect(sent[0].enrich).toBe(false);
   expect(sent[0].images).toEqual([]);
@@ -563,17 +563,17 @@ test("a card returned from History a day later gets a fresh category check at no
   await expect(page.locator(".title-input")).toHaveValue("Canon R5 Camera");
 });
 
-test("History fits a phone screen", async ({ page }) => {
+test("the Drafts list fits a phone screen", async ({ page }) => {
   await setup(page);
   await draft(page);
   await page.getByRole("button", { name: "← Back to items" }).click();
   await page.getByRole("button", { name: "← Back to photos" }).click();
   await page.getByRole("button", { name: "These photos are one item" }).click();
-  const history = page.getByRole("region", { name: "History" });
-  await history.locator("summary").click();
+  const drafts = page.getByRole("region", { name: "Drafts" });
+  await drafts.locator(".drafts-button").click();
   await page.setViewportSize({ width: 390, height: 844 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
-  await history.screenshot({ path: "test-results/history-phone.png" });
+  await drafts.screenshot({ path: "test-results/drafts-phone.png" });
 });
 
 test("a website seen in the photos is shown as a warning, never in the listing", async ({
