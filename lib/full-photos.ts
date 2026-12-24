@@ -50,3 +50,21 @@ export class MissingFullPhotosError extends Error {
     this.name = "MissingFullPhotosError";
   }
 }
+
+/**
+ * Small copies are 360 px; eBay takes photos of 500 px or more on the longest
+ * side (Olya, 23 Dec 2026). What the card says when a draft would post with
+ * photos that have no big copy in this Chrome or the cloud. Nothing is posted.
+ */
+export function smallCopiesNote(count: number): string {
+  const photos = count === 1 ? "1 фото" : `${count} фото`;
+  return (
+    `Не выставлено (это бесплатно): у ${photos} этой вещи есть только маленькая копия, ` +
+    `а eBay нужно фото от 500 px. Большой копии нет ни в этом Chrome, ни в облаке. ` +
+    `Добавь эти фото заново кнопкой «+».`
+  );
+}
+
+/** How many of a draft's photos are only small copies. */
+export const smallCopyCount = (photos: Pick<Photo, "data">[]): number =>
+  photos.filter(needsFullCopy).length;

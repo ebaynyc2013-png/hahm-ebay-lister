@@ -114,6 +114,25 @@ export const isWorkScreen = (v: unknown): v is WorkScreen =>
  * dropped: every item and photo of both is kept; for an item on both, the
  * newer screen's copy wins.
  */
+/**
+ * A photo this browser holds with its big copy is never replaced by the small
+ * copy (preview only) another browser's work screen carries (Olya, 23 Dec
+ * 2026: drafts now show small copies from History, and those travel too).
+ */
+export function keepBigPhotos(incoming: unknown, here: unknown): unknown {
+  if (!isWorkScreen(incoming) || !isWorkScreen(here)) return incoming;
+  const big = new Map(here.photos.filter(isFullPhoto).map((p) => [p.id, p]));
+  if (!big.size) return incoming;
+  let changed = false;
+  const photos = incoming.photos.map((p) => {
+    const mine = isFullPhoto(p) ? undefined : big.get(String((p as { id?: unknown } | null)?.id ?? ""));
+    if (!mine) return p;
+    changed = true;
+    return mine;
+  });
+  return changed ? { ...incoming, photos } : incoming;
+}
+
 /** A work screen with no photos and no items — a fresh browser's, or a cleared one. */
 export const isEmptyWorkScreen = (v: unknown): boolean =>
   isWorkScreen(v) && v.photos.length === 0 && v.groups.length === 0;
@@ -132,7 +151,10 @@ export function mergeWorkScreens(local: unknown, remote: unknown): unknown {
     (local.updatedAt ?? 0) > (remote.updatedAt ?? 0) ? [remote, local] : [local, remote];
   const photoId = (p: unknown) => (p && typeof p === "object" ? String((p as { id?: unknown }).id ?? "") : "");
   const photos = new Map<string, unknown>();
-  for (const p of [...older.photos, ...newer.photos]) if (photoId(p)) photos.set(photoId(p), p);
+  for (const p of [...older.photos, ...newer.photos]) {
+    // The newer copy wins, but a small copy never replaces a big one.
+    if (photoId(p) && !(isFullPhoto(photos.get(photoId(p))) && !isFullPhoto(p))) photos.set(photoId(p), p);
+  }
   // Drafts deleted on either screen ("Удалить черновик", 16 Dec 2026) stay
   // deleted: the other screen's copy never brings them back.
   const deletedList = mergeErased(

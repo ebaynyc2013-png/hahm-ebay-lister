@@ -9,7 +9,7 @@ import {
   useState,
 } from "react";
 import { loadDraft, saveDraft } from "@/lib/draft-store";
-import { MissingFullPhotosError, missingFullPhotosNote, needsFullCopy, withFullCopies } from "@/lib/full-photos";
+import { MissingFullPhotosError, missingFullPhotosNote, needsFullCopy, smallCopiesNote, withFullCopies } from "@/lib/full-photos";
 import { cloudCardPhotoIds, enterCodeForCloud, eraseFromCloud, note, onCloudChanges, onCloudErased, onSyncState, photosFromCloud, startCloudSync, syncNow, syncStateNow, type SyncState } from "@/lib/cloud-sync";
 import {
   canErase,
@@ -21,7 +21,7 @@ import {
   withoutErased,
 } from "@/lib/erase-card";
 import { ConfirmWindow } from "./ConfirmWindow";
-import { photosToFetch, putBackFound } from "@/lib/photo-repair";
+import { draftPhotosToFind, mayGoBack, photosToFetch, putBackFound } from "@/lib/photo-repair";
 import {
   deleteFromHistory,
   historyPhotos,
@@ -306,15 +306,33 @@ export default function Home() {
     if (!want.length) return;
     want.forEach((id) => triedFromCloud.current.add(id));
     note(`fetch named photos want=${want.length}`);
-    void photosFromCloud(want).then((got) => {
-      note(`fetch named photos got=${got.length}`);
+    const putOnScreen = (got: Photo[]) => {
       if (!got.length) return;
+      const small = new Set(got.filter(needsFullCopy).map((p) => p.id));
+      const big = new Set(
+        [...photosRef.current, ...got].filter((p) => !needsFullCopy(p)).map((p) => p.id),
+      );
       setPhotos((prev) => {
         const have = new Set(prev.map((p) => p.id));
-        return [...prev, ...got.filter((p) => !have.has(p.id))];
+        return [...withFullCopies(prev, got), ...got.filter((p) => !have.has(p.id))];
       });
-      setGroups((prev) => putBackFound(prev, new Set(got.map((p) => p.id)), ITEM_PHOTO_LIMIT));
-    });
+      setGroups((prev) =>
+        putBackFound(prev, new Set(got.map((p) => p.id)), ITEM_PHOTO_LIMIT, small, big),
+      );
+    };
+    // A draft's photos are looked for in this browser's History first (Olya,
+    // 23 Dec 2026: the Lancome draft showed 0 photos though History held all
+    // 7) and shown at once; then the cloud is asked for everything still
+    // missing and for the big copy of every small one.
+    const ofDrafts = new Set(draftPhotosToFind(photos.map((p) => p.id), groups));
+    void (async () => {
+      const here = await historyPhotos(want.filter((id) => ofDrafts.has(id))).catch(() => [] as Photo[]);
+      putOnScreen(here);
+      const hereBig = new Set(here.filter((p) => !needsFullCopy(p)).map((p) => p.id));
+      const fromCloud = await photosFromCloud(want.filter((id) => !hereBig.has(id)));
+      note(`fetch named photos here=${here.length} cloud=${fromCloud.length}`);
+      putOnScreen(fromCloud);
+    })();
   }, [restored, readOnly, cloud.phase, photos, groups, orphanIds]);
 
   // Work from another profile or device arrived after the lister opened:
@@ -477,8 +495,13 @@ export default function Home() {
       // takes a place out of 12 or stops posting, and its id stays, so the
       // cloud keeps it and the next "Return to work" looks for it again.
       const kept = entry.group.photoIds.filter((id) => has.has(id));
+      // A small copy does not come back among her big photos (23 Dec 2026).
+      const bigNow = new Set(
+        [...photosRef.current, ...here, ...fromCloud].filter((p) => !needsFullCopy(p)).map((p) => p.id),
+      );
+      const smallNow = new Set([...has].filter((id) => !bigNow.has(id)));
       const lostFound = lostIds
-        .filter((id) => has.has(id) && !kept.includes(id))
+        .filter((id) => has.has(id) && !kept.includes(id) && mayGoBack(id, kept, smallNow, bigNow))
         .slice(0, Math.max(0, ITEM_PHOTO_LIMIT - kept.length));
       const stillLost = wanted.filter(
         (id) => !kept.includes(id) && !lostFound.includes(id),
@@ -856,7 +879,14 @@ export default function Home() {
     // Photos this computer does not have do not take places (Olya, 15 Dec
     // 2026): they move to the item's lost photos, kept so the cloud never
     // throws them away, and the new photos take their places.
-    const have = new Set(photosRef.current.map((p) => p.id));
+    // Small copies (360 px, too small for eBay) make room the same way, once
+    // the cloud was asked for their big copies (Olya, 23 Dec 2026).
+    const smallHere = photosRef.current.filter((p) => group.photoIds.includes(p.id) && needsFullCopy(p));
+    const bigFromCloud = smallHere.length ? await photosFromCloud(smallHere.map((p) => p.id)) : [];
+    if (bigFromCloud.length) setPhotos((prev) => withFullCopies(prev, bigFromCloud));
+    const have = new Set(
+      [...photosRef.current, ...bigFromCloud].filter((p) => !needsFullCopy(p)).map((p) => p.id),
+    );
     const lost = group.photoIds.filter((id) => !have.has(id));
     const room = Math.max(0, ITEM_PHOTO_LIMIT - (group.photoIds.length - lost.length));
     try {
@@ -1841,10 +1871,7 @@ export default function Home() {
         return;
       }
       inFlight.current.add(groupId);
-      const images = group.photoIds
-        .map((id) => photoMap.get(id))
-        .filter((p): p is Photo => Boolean(p))
-        .map((p) => ({ mediaType: p.mediaType, data: p.uploadData ?? p.data }));
+      // Posting from here on: the card is locked, so nothing typed is lost.
       setGroups((prev) =>
         prev.map((g) =>
           g.id === groupId
@@ -1852,6 +1879,28 @@ export default function Home() {
             : g,
         ),
       );
+      // A photo held only as its small copy (360 px) cannot go to eBay, which
+      // needs 500 px or more. Its big copy is asked from the cloud first; if
+      // the cloud has none, nothing is posted and the card says which to add
+      // again (Olya, 23 Dec 2026). Photos already on eBay need nothing.
+      const onEbayAlready =
+        Boolean(group.imageUrls?.length) && group.uploadedPhotoIds?.join(",") === group.photoIds.join(",");
+      let chosen = group.photoIds.map((id) => photoMap.get(id)).filter((p): p is Photo => Boolean(p));
+      const smallOnly = onEbayAlready ? [] : chosen.filter(needsFullCopy);
+      const big = smallOnly.length
+        ? await photosFromCloud(smallOnly.map((p) => p.id)).catch(() => [] as Photo[])
+        : [];
+      if (big.length) {
+        chosen = withFullCopies(chosen, big);
+        setPhotos((prev) => withFullCopies(prev, big));
+      }
+      const still = onEbayAlready ? 0 : chosen.filter(needsFullCopy).length;
+      if (still) {
+        inFlight.current.delete(groupId);
+        editGroup(groupId, { postStatus: "error", postError: smallCopiesNote(still) });
+        return;
+      }
+      const images = chosen.map((p) => ({ mediaType: p.mediaType, data: p.uploadData ?? p.data }));
       try {
         // 1. Ship the photos to eBay first, in batches small enough that no
         // single request can hit Vercel's 4.5 MB body limit — the old
@@ -1909,7 +1958,7 @@ export default function Home() {
         editGroup(groupId, uploaded);
         await saveDraft({
           version: 1,
-          photos: [...photoMap.values()],
+          photos: withFullCopies([...photoMap.values()], big),
           groups: groupsRef.current.map((g) =>
             g.id === groupId ? uploaded : g,
           ),
