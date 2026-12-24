@@ -56,8 +56,19 @@ async function handle(req: NextRequest) {
     .filter((b): b is ImageBlock => Boolean(b));
   try {
     const client: Anthropic = getClient();
+    // The cache mark (Olya, 23 Dec 2026: "удешевляем"): each search sends
+    // everything read so far to the AI again, ~44k tokens an item at full
+    // price. With one mark in the request Anthropic also keeps the search
+    // results between those steps, so a re-read costs a tenth. What the AI
+    // sees and answers is the same.
     const messages: Anthropic.MessageParam[] = [
-      { role: "user", content: [...photos, { type: "text", text: lookupMessage(listing) }] },
+      {
+        role: "user",
+        content: [
+          ...photos,
+          { type: "text", text: lookupMessage(listing), cache_control: { type: "ephemeral" } },
+        ],
+      },
     ];
     let resp: Anthropic.Message | null = null;
     let searches = 0;
