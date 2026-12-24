@@ -10,8 +10,15 @@
 //   push — a few seconds after anything is saved: send the changed records,
 //          and any photo the cloud does not have yet.
 //
-// One record per saved key; the last write of a key wins — except the work
-// screen, where two copies that both changed are merged (nothing dropped).
+//   look — every few seconds while the lister is on the screen, and at once
+//          when she comes back to its window: has another browser saved
+//          something? (Olya, 23 Dec 2026: Chrome and Edge must show the same.)
+//
+// One record per saved key. The work screen is brought together item by item
+// (work-merge.ts): what changed since both browsers last agreed is kept from
+// each side. A History card changed in both: the later one stays, and one that
+// is on eBay always stays on eBay. A browser never writes over a revision it
+// has not seen: the cloud refuses, and the browser brings that one in first.
 
 import { accessHeaders, apiPost } from "./api-client";
 import { cardPhotoIds, withNamedPhotoRefs } from "./photo-repair";
@@ -20,8 +27,7 @@ import {
   fingerprint,
   isEmptyWorkScreen,
   isPhotoRef,
-  keepBigPhotos,
-  mergeWorkScreens,
+  isWorkScreen,
   packRecord,
   photoIdsInUse,
   refsIn,
@@ -31,9 +37,18 @@ import {
   type PhotoRef,
 } from "./cloud-records";
 import { clearDirty, dirtyKeys, isLocalOnly, markDirty, onDirty, stampOf } from "./cloud-dirty";
-import { openRawDb } from "./draft-store";
+import { forgetSavedWork, openRawDb } from "./draft-store";
+import {
+  baseOf,
+  emptiedHere,
+  isPostedGroup,
+  mergeSince,
+  saysMore,
+  withPointers,
+  type WorkBase,
+} from "./work-merge";
 import { derivedCopies } from "./resize";
-import type { Photo } from "./types";
+import type { ItemGroup, Photo } from "./types";
 
 const STORE = "workspace";
 const META = "cloud:meta";
@@ -52,6 +67,10 @@ interface Meta {
   lastGc?: number;
   /** The cloud's work screen, as this browser last knew it, has items. */
   cloudWorkFull?: boolean;
+  /** The last work screen this browser and the cloud both had. */
+  workBase?: WorkBase;
+  /** Photos of the work screen the cloud points at but could not give. */
+  workMissing?: string[];
 }
 
 export interface SyncState {
@@ -69,10 +88,20 @@ export const syncState = () => state;
 
 // The screen listens here: work from another profile or device arrived after
 // the lister opened, and is already in this browser's database.
-const changeWatchers = new Set<() => void>();
-export function onCloudChanges(fn: () => void): () => void {
+const changeWatchers = new Set<() => void | Promise<void>>();
+export function onCloudChanges(fn: () => void | Promise<void>): () => void {
   changeWatchers.add(fn);
   return () => changeWatchers.delete(fn);
+}
+// Before the sync writes to this browser's database, the screen saves what she
+// has typed and waits: so nothing on the screen is ever written over what just
+// arrived, nor the other way round. Returns how to let it go on.
+let holdScreen: (() => Promise<() => void>) | null = null;
+export function onBeforeCloudWrites(fn: () => Promise<() => void>): () => void {
+  holdScreen = fn;
+  return () => {
+    if (holdScreen === fn) holdScreen = null;
+  };
 }
 export function onSyncState(fn: (s: SyncState) => void): () => void {
   watchers.add(fn);
@@ -166,10 +195,21 @@ async function blobToBase64(b: Blob): Promise<string> {
   return btoa(bin);
 }
 
+class PhotoGone extends Error {}
+// Photos the cloud does not have: not asked for again for ten minutes.
+const goneAt = new Map<string, number>();
+const isGone = (id: string) => Date.now() - (goneAt.get(id) ?? 0) < 10 * 60_000;
+// Photos that could not be read (no internet, storage paused), and how often.
+const failedPhotos = new Map<string, number>();
+
 async function downloadPhoto(ref: PhotoRef): Promise<Photo> {
   const res = await fetch(`/api/cloud/photo?id=${encodeURIComponent(ref.id)}`, {
     headers: accessHeaders(),
   });
+  if (res.status === 404) {
+    goneAt.set(ref.id, Date.now());
+    throw new PhotoGone();
+  }
   if (!res.ok) throw new Error(`A photo could not be read from the cloud (${res.status}).`);
   const jpeg = await res.blob();
   const { data, previewUrl } = await derivedCopies(jpeg);
@@ -211,7 +251,8 @@ async function localPhotos(ids: string[]): Promise<Map<string, Photo>> {
   await withDb(async (db) => {
     const store = db.transaction(STORE).objectStore(STORE);
     for (const id of want) {
-      const p = (await req(store.get(`history:photo:full:${id}`))) as Photo | undefined;
+      const p = ((await req(store.get(`history:photo:full:${id}`))) ??
+        (await req(store.get(ARRIVED + id)))) as Photo | undefined;
       if (p?.data) found.set(id, p);
     }
     const work = (await req(store.get(WORK))) as { photos?: Photo[] } | undefined;
@@ -220,17 +261,42 @@ async function localPhotos(ids: string[]): Promise<Map<string, Photo>> {
   return found;
 }
 
+// Photos that arrived wait here until the records that need them are written,
+// so a lister closed halfway does not start all over (23 Dec 2026).
+const ARRIVED = "cloud:photo:";
+const DOWNLOADS = 4;
+// Notes between browsers that no screen needs (see claimQueued).
+const isSignal = (key: string) => key.startsWith("claim:");
+const isCard = (key: string) => key.startsWith("history:card:");
+// Records that are a photo the cloud no longer has: not fetched again at this revision.
+const uselessAt = new Map<string, string>();
+
+function changedSince(meta: Meta, revs: Record<string, string>): string[] {
+  return Object.keys(revs).filter(
+    (k) =>
+      !isLocalOnly(k) &&
+      !isSignal(k) &&
+      revs[k] !== meta.revs[k] &&
+      revTime(revs[k]) > revTime(meta.revs[k]) &&
+      uselessAt.get(k) !== revs[k],
+  );
+}
+
+interface Card {
+  savedAt?: number;
+  group?: ItemGroup;
+}
+const cardPosted = (c: unknown) => isPostedGroup((c as Card | undefined)?.group);
+
 /**
  * Bring this browser up to date with the cloud. Returns how many records
  * changed here.
  */
 export async function pull(onProgress?: (msg: string) => void): Promise<number> {
-  const meta = await readMeta();
+  const first = await readMeta();
   const { revs } = (await call({ action: "revs" })) as { revs: Record<string, string> };
-  const changed = Object.keys(revs).filter(
-    (k) => !isLocalOnly(k) && revs[k] !== meta.revs[k] && revTime(revs[k]) > revTime(meta.revs[k]),
-  );
-  note(`pull changed=${changed.length}${changed.includes(WORK) ? " +current" : ""} myRev=${meta.revs[WORK] ?? "-"} cloudRev=${revs[WORK] ?? "-"}`);
+  const changed = changedSince(first, revs);
+  note(`pull changed=${changed.length}${changed.includes(WORK) ? " +current" : ""} myRev=${first.revs[WORK] ?? "-"} cloudRev=${revs[WORK] ?? "-"}`);
   if (!changed.length) return 0;
 
   // Deleted elsewhere: delete here too, unless changed here since.
@@ -247,79 +313,157 @@ export async function pull(onProgress?: (msg: string) => void): Promise<number> 
   const refIds = new Set<string>();
   for (const k of updates) if (values[k]) refsIn(values[k]!).forEach((id) => refIds.add(id));
   const have = await localPhotos([...refIds]);
-  const missing = [...refIds].filter((id) => !have.has(id));
+  const missing = [...refIds].filter((id) => !have.has(id) && !isGone(id));
+  const arrived: string[] = [];
+  const unread = new Set<string>();
   let n = 0;
-  for (const id of missing) {
-    onProgress?.(`Bringing photos from the cloud… ${++n} of ${missing.length}`);
-    try {
-      have.set(id, await downloadPhoto({ __photo: 1, id, mediaType: "image/jpeg" }));
-      meta.photos[id] = 1;
-    } catch {
-      /* a photo the cloud no longer has: its record keeps the reference */
-    }
-  }
+  let next = 0;
+  await Promise.all(
+    Array.from({ length: Math.min(DOWNLOADS, missing.length) }, async () => {
+      while (next < missing.length) {
+        const id = missing[next++];
+        try {
+          const p = await downloadPhoto({ __photo: 1, id, mediaType: "image/jpeg" });
+          have.set(id, p);
+          arrived.push(id);
+          failedPhotos.delete(id);
+          await withDb(async (db) => {
+            const tx = db.transaction(STORE, "readwrite");
+            tx.objectStore(STORE).put(p, ARRIVED + id);
+            await done(tx);
+          }).catch(() => {}); // no room to keep it aside: it is still in memory
+        } catch (e) {
+          // Gone from the cloud: its record keeps the pointer. Anything else
+          // (no internet) is tried again before the work screen is touched;
+          // after a few tries it counts as missing, and only its pointer stays.
+          if (!(e instanceof PhotoGone)) {
+            const tries = (failedPhotos.get(id) ?? 0) + 1;
+            failedPhotos.set(id, tries);
+            if (tries < 3) unread.add(id);
+          }
+        }
+        onProgress?.(`Bringing photos from the cloud… ${++n} of ${missing.length}`);
+      }
+    }),
+  );
+  const waits = (json: string) => unread.size > 0 && refsIn(json).some((id) => unread.has(id));
 
+  const letGo = holdScreen && pageOpened ? await holdScreen() : () => {};
   let applied = 0;
-  // What changed here — read as late as possible, right before writing. The
-  // first time this browser meets the cloud, everything it has counts as
-  // changed here: nothing of it is replaced, its work screen is merged.
-  const dirty = new Set(dirtyKeys());
-  if (!meta.joined) for (const k of await allKeys()) if (!isLocalOnly(k)) dirty.add(k);
-  const workHere = updates.includes(WORK) ? await readKey(WORK) : undefined;
-  if (updates.includes(WORK))
-    note(`pull work: here=${isEmptyWorkScreen(workHere) ? "empty" : "items"} dirty=${dirty.has(WORK)} cloud=${values[WORK] && isEmptyWorkScreen(JSON.parse(values[WORK]!)) ? "empty" : "items"}`);
-  const localWork = dirty.has(WORK) ? workHere : undefined;
-  let healWork = false;
-  await withDb(async (db) => {
-    const tx = db.transaction(STORE, "readwrite");
-    const store = tx.objectStore(STORE);
-    for (const k of deletions) {
-      if (!dirty.has(k)) {
-        store.delete(k);
-        delete meta.sigs[k];
-        applied++;
-      }
-      meta.revs[k] = revs[k];
-    }
-    for (const k of updates) {
-      const json = values[k];
-      if (json == null) continue;
-      let value = withoutMissingPhotos(unpackRecord(json, (ref) => have.get(ref.id)));
-      if (value === undefined) continue; // a photo record whose photo is gone
-      if (k === WORK && isEmptyWorkScreen(value) && !isEmptyWorkScreen(workHere)) {
-        // An empty screen from elsewhere never replaces the work here; this
-        // browser's screen goes back to the cloud instead.
+  try {
+    const meta = await readMeta();
+    arrived.forEach((id) => (meta.photos[id] = 1));
+    // What changed here — read as late as possible, right before writing. The
+    // first time this browser meets the cloud, everything it has counts as
+    // changed here: nothing of it is lost, its work screen is merged.
+    const dirty = new Set(dirtyKeys());
+    if (!meta.joined) for (const k of await allKeys()) if (!isLocalOnly(k)) dirty.add(k);
+    const stamps = new Map([...dirty].map((k) => [k, stampOf(k)] as const));
+    const sendAgain: string[] = [];
+    const settled: [string, number][] = [];
+    let heal = false;
+    await withDb(async (db) => {
+      const tx = db.transaction(STORE, "readwrite");
+      const store = tx.objectStore(STORE);
+      const finished = done(tx);
+      finished.catch(() => {}); // told below, where it is waited for
+      for (const k of deletions) {
+        if (!dirty.has(k)) {
+          store.delete(k);
+          delete meta.sigs[k];
+          applied++;
+        }
         meta.revs[k] = revs[k];
-        delete meta.sigs[k]; // the cloud no longer has what this browser has
-        meta.cloudWorkFull = false;
-        healWork = true;
-        continue;
       }
-      if (dirty.has(k)) {
-        // Changed here and there. The work screen is merged; for anything
-        // else this browser's newer change is sent over the cloud's.
-        if (k !== WORK) {
+      // The cards first: the work screen looks at which are on eBay.
+      for (const k of updates.filter((x) => x !== WORK)) {
+        const json = values[k];
+        if (json == null || waits(json)) continue;
+        const value = withoutMissingPhotos(unpackRecord(json, (ref) => have.get(ref.id)));
+        if (value === undefined) {
+          uselessAt.set(k, revs[k]); // a photo record whose photo is gone
+          continue;
+        }
+        if (isCard(k)) {
+          const here = (await req(store.get(k))) as Card | undefined;
+          const later = dirty.has(k) && (!here || (here.savedAt ?? 0) > ((value as Card).savedAt ?? 0));
+          if (here && cardPosted(here) !== cardPosted(value) ? cardPosted(here) : later) {
+            // This browser's card stays, and goes to the cloud.
+            meta.revs[k] = revs[k];
+            delete meta.sigs[k];
+            if (here) sendAgain.push(k);
+            continue;
+          }
+          if (dirty.has(k)) settled.push([k, stamps.get(k) ?? 0]);
+        } else if (dirty.has(k)) {
+          // For anything else this browser's change is sent over the cloud's.
           meta.revs[k] = revs[k];
           continue;
         }
-        value = mergeWorkScreens(localWork, value);
+        store.put(value, k);
+        meta.revs[k] = revs[k];
+        meta.sigs[k] = fingerprint(json);
+        applied++;
       }
-      if (k === WORK) value = keepBigPhotos(value, workHere);
-      store.put(value, k);
-      meta.revs[k] = revs[k];
-      meta.sigs[k] = fingerprint(json);
-      if (k === WORK) meta.cloudWorkFull = !isEmptyWorkScreen(JSON.parse(json));
-      applied++;
-    }
-    await done(tx);
-  });
-  // The merged work screen goes back to the cloud with the next push.
-  if ((dirty.has(WORK) && updates.includes(WORK)) || healWork) markDirty(WORK);
-  await writeMeta(meta);
-  // The screen shows what is in this browser's database: tell it, so it never
-  // saves an older copy over what just arrived.
-  note(`pull applied=${applied} heal=${healWork} pageOpened=${pageOpened}`);
-  if (applied && pageOpened) changeWatchers.forEach((w) => w());
+      const workJson = updates.includes(WORK) ? values[WORK] : null;
+      if (workJson != null && !waits(workJson)) {
+        const cloudWork = JSON.parse(workJson) as unknown;
+        const here = (await req(store.get(WORK))) as unknown;
+        const marks = isWorkScreen(cloudWork) && Boolean((cloudWork.deletedGroupIds as unknown[] | undefined)?.length);
+        note(`pull work: here=${isEmptyWorkScreen(here) ? "empty" : "items"} dirty=${dirty.has(WORK)} cloud=${isEmptyWorkScreen(cloudWork) ? "empty" : "items"} base=${Boolean(meta.workBase)}`);
+        meta.revs[WORK] = revs[WORK];
+        if (isEmptyWorkScreen(cloudWork) && !marks && here && !isEmptyWorkScreen(here)) {
+          // An empty screen from elsewhere never replaces the work here; this
+          // browser's screen goes back to the cloud instead.
+          delete meta.sigs[WORK]; // the cloud no longer has what this browser has
+          delete meta.workBase;
+          meta.cloudWorkFull = false;
+          sendAgain.push(WORK);
+          heal = true;
+        } else {
+          const mine = withPointers(here, meta.workMissing ?? []);
+          // Not changed here, and no base noted yet: this browser's screen is
+          // itself the last one both had.
+          const base = meta.workBase ?? (dirty.has(WORK) ? undefined : baseOf(mine));
+          let merged = mergeSince(base, mine, unpackRecord(workJson, (ref) => have.get(ref.id)));
+          if (isWorkScreen(merged)) {
+            // An item whose card is on eBay is on eBay on the work screen too.
+            const groups: ItemGroup[] = [];
+            for (const g of merged.groups) {
+              const card = isPostedGroup(g)
+                ? undefined
+                : ((await req(store.get(`history:card:${g.id}`))) as Card | undefined);
+              groups.push(cardPosted(card) ? card!.group! : g);
+            }
+            merged = { ...merged, groups };
+            meta.workMissing = (merged as { photos: unknown[] }).photos.filter(isPhotoRef).map((p) => p.id);
+          }
+          store.put(withoutMissingPhotos(merged), WORK);
+          forgetSavedWork();
+          meta.sigs[WORK] = fingerprint(workJson);
+          meta.workBase = baseOf(cloudWork);
+          meta.cloudWorkFull = !isEmptyWorkScreen(cloudWork);
+          if (saysMore(merged, cloudWork)) sendAgain.push(WORK);
+          else if (dirty.has(WORK)) settled.push([WORK, stamps.get(WORK) ?? 0]);
+          applied++;
+        }
+      }
+      if (!unread.size) store.delete(IDBKeyRange.bound(ARRIVED, `${ARRIVED}\uffff`));
+      await finished;
+    });
+    await writeMeta(meta);
+    clearDirty(settled);
+    // What this browser has and the cloud lacks goes back with the next push.
+    sendAgain.forEach((k) => markDirty(k));
+    note(`pull applied=${applied} heal=${heal} again=${sendAgain.length} unread=${unread.size} pageOpened=${pageOpened}`);
+    // The screen shows what is in this browser's database: tell it, and let it
+    // save again only once it shows what just arrived.
+    if (applied && pageOpened)
+      await Promise.all([...changeWatchers].map(async (w) => w())).catch(() => {});
+  } finally {
+    letGo();
+  }
+  if (unread.size) throw new Error("Some photos could not be read from the cloud yet.");
   return applied;
 }
 
@@ -328,7 +472,7 @@ export async function pull(onProgress?: (msg: string) => void): Promise<number> 
 const BATCH_CHARS = 3_000_000; // under Vercel's 4.5 MB request limit
 
 /** Send everything changed here. Returns how many records were sent. */
-export async function push(onProgress?: (msg: string) => void, pulledFirst = false): Promise<number> {
+export async function push(onProgress?: (msg: string) => void, pulledFirst = false, tries = 0): Promise<number> {
   const meta = await readMeta();
   const present = new Set((await allKeys()).filter((k) => !isLocalOnly(k)));
   // First time in this browser: offer everything it has.
@@ -339,7 +483,7 @@ export async function push(onProgress?: (msg: string) => void, pulledFirst = fal
     const { revs } = (await call({ action: "revs" })) as { revs: Record<string, string> };
     if (revs[WORK] && revs[WORK] !== meta.revs[WORK]) {
       await pull(onProgress);
-      return push(onProgress, true);
+      return push(onProgress, true, tries);
     }
   }
   if (!keys.length) {
@@ -352,7 +496,8 @@ export async function push(onProgress?: (msg: string) => void, pulledFirst = fal
 
   const stamps = keys.map((k) => [k, stampOf(k)] as [string, number]);
   let refetchWork = false;
-  const puts: { key: string; value: string }[] = [];
+  const puts: { key: string; value: string; base: string; emptied?: boolean }[] = [];
+  const stale = new Set<string>();
   const deletes: string[] = [];
   const photos = new Map<string, Photo>();
   for (const k of keys) {
@@ -360,13 +505,16 @@ export async function push(onProgress?: (msg: string) => void, pulledFirst = fal
       if (meta.revs[k] && !revDeleted(meta.revs[k])) deletes.push(k);
       continue;
     }
-    const value = await readKey(k);
+    const value = k === WORK ? withPointers(await readKey(k), meta.workMissing ?? []) : await readKey(k);
+    // She deleted the last item herself: then an empty screen is the work.
+    const emptied = k === WORK && emptiedHere(value, meta.workBase);
     // An empty work screen (a browser that just opened) is never sent over a
     // cloud screen that has items.
     if (k === WORK) note(`push work: here=${isEmptyWorkScreen(value) ? "empty" : "items"} cloudFull=${meta.cloudWorkFull}`);
-    if (k === WORK && isEmptyWorkScreen(value) && meta.cloudWorkFull) {
+    if (k === WORK && isEmptyWorkScreen(value) && meta.cloudWorkFull && !emptied) {
       // ...and the cloud's screen is brought back here instead.
       delete meta.revs[k];
+      delete meta.workBase;
       refetchWork = true;
       continue;
     }
@@ -379,7 +527,7 @@ export async function push(onProgress?: (msg: string) => void, pulledFirst = fal
     const sig = fingerprint(json);
     if (meta.sigs[k] === sig && meta.revs[k]) continue; // same as the cloud has
     inside.forEach((p, id) => photos.set(id, p));
-    puts.push({ key: k, value: json });
+    puts.push({ key: k, value: json, base: meta.revs[k] ?? "", ...(emptied ? { emptied } : {}) });
   }
 
   // Photos first, so no record ever points at a photo the cloud lacks.
@@ -396,20 +544,28 @@ export async function push(onProgress?: (msg: string) => void, pulledFirst = fal
   let size = 0;
   const flush = async () => {
     if (!batch.length) return;
-    const { revs, refused } = (await call({ action: "put", items: batch })) as {
+    const { revs, refused, stale: old } = (await call({ action: "put", items: batch })) as {
       revs: Record<string, string>;
       refused?: string[];
+      stale?: string[];
     };
+    // Another browser saved these since: nothing was written. Its copy is
+    // brought in below, then this browser's change is sent.
+    old?.forEach((k) => stale.add(k));
     for (const k of refused ?? []) {
       // The cloud kept its work screen with items: bring it back here.
       delete meta.revs[k];
       delete meta.sigs[k];
+      delete meta.workBase;
       refetchWork = true;
     }
-    for (const it of batch.filter((b) => !refused?.includes(b.key))) {
+    for (const it of batch.filter((b) => !refused?.includes(b.key) && !stale.has(b.key))) {
       meta.revs[it.key] = revs[it.key];
       meta.sigs[it.key] = fingerprint(it.value);
-      if (it.key === WORK) meta.cloudWorkFull = !isEmptyWorkScreen(JSON.parse(it.value));
+      if (it.key === WORK) {
+        meta.cloudWorkFull = !isEmptyWorkScreen(JSON.parse(it.value));
+        meta.workBase = baseOf(JSON.parse(it.value));
+      }
     }
     batch = [];
     size = 0;
@@ -430,9 +586,15 @@ export async function push(onProgress?: (msg: string) => void, pulledFirst = fal
 
   meta.joined = true;
   await writeMeta(meta);
-  clearDirty(stamps);
+  clearDirty(stamps.filter(([k]) => !stale.has(k)));
+  const sent = puts.length - stale.size + deletes.length;
+  if (stale.size) {
+    if (tries >= 4) throw new Error("Another browser is saving at the same moment.");
+    await pull(onProgress);
+    return sent + (await push(onProgress, true, tries + 1));
+  }
   if (refetchWork) await pull(onProgress);
-  return puts.length + deletes.length;
+  return sent;
 }
 
 /** Ask the photo store to drop photos no record uses — at most once a day. */
@@ -456,6 +618,7 @@ async function cleanUpPhotos(): Promise<void> {
     }
   }
   photoIdsInUse(cards).forEach((id) => keep.add(id));
+  meta.workMissing?.forEach((id) => keep.add(id));
   const res = await fetch("/api/cloud/photo", {
     method: "DELETE",
     headers: { "Content-Type": "application/json", ...accessHeaders() },
@@ -477,6 +640,7 @@ export async function photosFromCloud(ids: string[]): Promise<Photo[]> {
   if (!ids.length || state.phase === "off" || state.phase === "needsCode") return [];
   const got: Photo[] = [];
   for (const id of ids) {
+    if (isGone(id)) continue; // asked a moment ago: the cloud does not have it
     try {
       got.push(await downloadPhoto({ __photo: 1, id, mediaType: "image/jpeg" }));
     } catch {
@@ -521,10 +685,52 @@ let running: Promise<void> | null = null;
 let again = false;
 let wantPull = false;
 let started = false;
-let hiddenAt = 0;
+let failures = 0;
+let triedAt = 0;
 let onPulled: ((n: number) => void) | null = null;
 /** The screen has read its saved work; from now on it is told of every change. */
 let pageOpened = false;
+
+const LOOK_MS = 15_000; // while she works in this window
+const LOOK_IDLE_MS = 60_000; // on the screen, but not touched for ten minutes
+const IDLE_AFTER_MS = 10 * 60_000;
+let lookedAt = 0;
+let touchedAt = 0;
+let looking = false;
+
+/**
+ * Has another browser saved something? One small question to the cloud; the
+ * screen shows nothing of it. Only when something is there does the sync run.
+ */
+export async function lookForChanges(force = false): Promise<void> {
+  const now = Date.now();
+  if (!started || running || looking) return;
+  if (state.phase === "off" || state.phase === "needsCode") return;
+  if (typeof document !== "undefined" && document.hidden) return;
+  // Something did not get through: tried again by itself, less and less often.
+  if (state.phase === "error") {
+    const wait = Math.min(LOOK_MS * 2 ** Math.min(failures - 1, 5), 5 * 60_000);
+    if (force ? now - triedAt > 5_000 : now - triedAt >= wait) {
+      triedAt = now;
+      await run(true);
+    }
+    return;
+  }
+  const every = now - touchedAt > IDLE_AFTER_MS ? LOOK_IDLE_MS : LOOK_MS;
+  if (now - lookedAt < (force ? 1_500 : every)) return;
+  lookedAt = now;
+  looking = true;
+  let news = false;
+  try {
+    const { revs } = (await call({ action: "revs" })) as { revs: Record<string, string> };
+    news = changedSince(await readMeta(), revs).length > 0;
+  } catch {
+    /* no internet for a moment: nothing here is unsaved, the next look tells */
+  } finally {
+    looking = false;
+  }
+  if (news) await run(true);
+}
 
 function run(withPull = false): Promise<void> {
   if (withPull) wantPull = true;
@@ -549,10 +755,13 @@ function run(withPull = false): Promise<void> {
         await erasePending().catch(() => {});
         // Only right after a pull: this browser then knows every photo in use.
         if (pulling) await cleanUpPhotos().catch(() => {});
+        failures = 0;
         set({ phase: "idle", message: "Saved in the cloud" });
       } while (again);
     } catch (e) {
-      if (e instanceof CloudOff) set({ phase: "off", message: "" });
+      failures++;
+      if (e instanceof NeedsCode) set({ phase: "needsCode", message: "Cloud: needs the access code" });
+      else if (e instanceof CloudOff) set({ phase: "off", message: "" });
       else set({ phase: "error", message: `Cloud: ${(e as Error).message} Your work is saved on this device.` });
     } finally {
       running = null;
@@ -579,9 +788,17 @@ export async function startCloudSync(
     status = await call({ action: "status" });
   } catch (e) {
     // A new Chrome profile has no access code yet: the screen offers to enter it.
-    if (e instanceof NeedsCode) set({ phase: "needsCode", message: "Cloud: needs the access code" });
-    else set({ phase: "off" });
-    return;
+    // The cloud did not answer (no internet for a moment): this used to switch
+    // the sync off until the next reload. Now it goes on and tries again.
+    if (e instanceof NeedsCode) {
+      set({ phase: "needsCode", message: "Cloud: needs the access code" });
+      return;
+    }
+    if (e instanceof CloudOff) {
+      set({ phase: "off" });
+      return;
+    }
+    status = { records: true, photos: true };
   }
   if (!status.records || !status.photos) {
     set({ phase: "off" });
@@ -607,15 +824,41 @@ export async function startCloudSync(
     clearTimeout(timer);
     timer = setTimeout(() => void run(false), 4000);
   });
-  // Leaving the tab: send now. Coming back after a while: bring in changes.
-  document.addEventListener("visibilitychange", () => {
-    if (document.hidden) {
-      hiddenAt = Date.now();
-      void run(false);
-    } else if (hiddenAt && Date.now() - hiddenAt > 30_000) {
-      void run(true);
+  // Leaving this window: send now. Coming back to it, or simply having it on
+  // the screen: look for what another browser saved.
+  touchedAt = Date.now();
+  const touched = () => (touchedAt = Date.now());
+  const back = () => {
+    touched();
+    void lookForChanges(true);
+    // The other window sends its last change as she leaves it.
+    setTimeout(() => void lookForChanges(true), 2_500);
+  };
+  const leaving = () => {
+    if (dirtyKeys().length) void run(false);
+    else setTimeout(() => dirtyKeys().length && void run(false), 500); // just typed, saved in a moment
+  };
+  document.addEventListener("visibilitychange", () => (document.hidden ? leaving() : back()));
+  if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+    window.addEventListener("focus", back);
+    window.addEventListener("blur", leaving);
+    window.addEventListener("online", back);
+    window.addEventListener("pointerdown", touched, { passive: true });
+    window.addEventListener("keydown", touched, { passive: true });
+  }
+  setInterval(() => void lookForChanges(), 5_000);
+
+  // The first time with this version: what this browser and the cloud last
+  // both had is what is saved here, unless something waits to be sent.
+  try {
+    const meta = await readMeta();
+    if (meta.joined && !meta.workBase && meta.revs[WORK] && !dirtyKeys().includes(WORK)) {
+      const base = baseOf(await readKey(WORK));
+      if (base) await writeMeta({ ...meta, workBase: base });
     }
-  });
+  } catch {
+    /* without it, two screens are added together, as before */
+  }
 
   const finished = run(true);
   await Promise.race([firstPull, finished, new Promise((r) => setTimeout(r, waitMs))]);
@@ -714,6 +957,48 @@ export function eraseFromCloud(ids: string[]): void {
   ids.forEach((id) => (q[id] = q[id] ?? now));
   writeErase(q);
   if (started) void run(false);
+}
+
+/** This browser's own name, the same after a reload. */
+function browserId(): string {
+  const at = "listing-writer:browser-id";
+  try {
+    const have = localStorage.getItem(at);
+    if (have) return have;
+    localStorage.setItem(at, browserTag);
+  } catch {
+    /* storage blocked: the name lasts until the reload */
+  }
+  return browserTag;
+}
+
+/**
+ * One browser finishes a listing that came back from the cheap queue (its
+ * online search costs money): with the lister open in Chrome and in Edge, both
+ * would do it. The first to say so gets it; the other waits for the result to
+ * arrive. One that said so and was closed loses its turn after 15 minutes.
+ * Without the cloud there is no other browser to ask.
+ */
+export async function claimQueued(groupId: string, token: string): Promise<boolean> {
+  if (!started || state.phase === "off" || state.phase === "needsCode") return true;
+  const key = `claim:${groupId}`;
+  const me = browserId();
+  const say = async (base: string) => {
+    const value = JSON.stringify({ by: me, token, at: Date.now() });
+    const got = (await call({ action: "put", items: [{ key, value, base }] })) as { stale?: string[] };
+    return !got.stale?.length;
+  };
+  try {
+    if (await say("")) return true;
+    const { values } = (await call({ action: "get", keys: [key] })) as { values?: Record<string, string | null> };
+    const { revs } = (await call({ action: "revs" })) as { revs: Record<string, string> };
+    const held = JSON.parse(values?.[key] ?? "{}") as { by?: string; token?: string; at?: number };
+    if (held.by === me && held.token === token) return true;
+    if (held.token === token && Date.now() - (held.at ?? 0) < 15 * 60_000) return false;
+    return await say(revs[key] ?? "");
+  } catch {
+    return false; // asked again at the next look, two minutes later
+  }
 }
 
 /** "Sync now" from the screen. */

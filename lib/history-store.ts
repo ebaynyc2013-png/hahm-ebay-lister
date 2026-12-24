@@ -1,5 +1,6 @@
 import type { ItemGroup, Photo } from "./types";
 import { openDb, storablePhoto } from "./draft-store";
+import { groupMark } from "./work-merge";
 
 /**
  * History: every card that has a written listing, kept in this browser after
@@ -118,12 +119,30 @@ async function writeHistory(
       got.forEach((p, i) => p && shrunk.set(fullToShrink[i], smallPhoto(p)));
     }
 
+    // The first time this page meets a card: what History already holds. The
+    // same card is not written again, and a card already on eBay is never
+    // turned back into an unposted one by an older copy on the work screen
+    // (Olya, 23 Dec 2026).
+    const stored = new Map<string, HistoryCard>();
+    const unseen = cards.filter((g) => keys.has(CARD + g.id) && !(isPublished(g) && lastSaved.has(g.id)));
+    if (unseen.length) {
+      const store = db.transaction(STORE).objectStore(STORE);
+      const got = await Promise.all(
+        unseen.map((g) => req(store.get(CARD + g.id)) as Promise<HistoryCard | undefined>),
+      );
+      got.forEach((c, i) => c?.group && stored.set(unseen[i].id, c));
+    }
+
     const tx = db.transaction(STORE, "readwrite");
     const store = tx.objectStore(STORE);
     let changed = false;
     for (const g of cards) {
+      const before = stored.get(g.id);
+      if (before && isPublished(before.group) && !isPublished(g)) continue;
       const published = isPublished(g);
       const signature = JSON.stringify(g);
+      if (before && !lastSaved.has(g.id) && groupMark(before.group) === groupMark(g))
+        lastSaved.set(g.id, signature);
       if (lastSaved.get(g.id) !== signature || !keys.has(CARD + g.id)) {
         const card: HistoryCard = { id: g.id, savedAt: Date.now(), published, group: g };
         store.put(card, CARD + g.id);
@@ -233,7 +252,7 @@ export async function deleteFromHistory(id: string): Promise<void> {
   }
 }
 
-/** For tests: forget what this page believes it has already saved. */
+/** Forget what this page believes it has already saved (the cloud sync wrote cards itself). */
 export function resetHistoryMemo(): void {
   lastSaved.clear();
 }

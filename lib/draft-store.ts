@@ -1,5 +1,8 @@
 import { trackWrites } from "./cloud-dirty";
 import type { ItemGroup, Photo } from "./types";
+import { isEmptyWorkScreen } from "./cloud-records";
+import { restoredGroup, workMark } from "./work-merge";
+export { restoredStatus } from "./work-merge";
 export interface WorkspaceDraft {
   version: 1;
   photos: Photo[];
@@ -31,24 +34,6 @@ export function openRawDb(): Promise<IDBDatabase> {
 export async function openDb(): Promise<IDBDatabase> {
   return trackWrites(await openRawDb());
 }
-/**
- * The status an item comes back with after the page was closed: work that
- * was running is not running any more. One waiting for the cheap queue goes
- * back to waiting — its answer is kept there for 29 days, so nothing is lost;
- * one that was still being put into the queue is written again (18 Nov 2026).
- */
-export function restoredStatus(
-  g: Pick<ItemGroup, "status" | "queue"> & Partial<Pick<ItemGroup, "listing">>,
-): ItemGroup["status"] {
-  // A writing that failed never replaced the text: the draft shows that text
-  // again, not the error (Olya, 16 Dec 2026: "мне нужно, чтобы вернулись мои
-  // листинги" — a failed Re-analyze hid her box's listing).
-  if (g.status === "writing" && g.queue) return "queued";
-  if (g.listing?.title && (g.status === "error" || g.status === "writing")) return "done";
-  if (g.status === "writing") return "idle";
-  if (g.status === "queued" && !g.queue) return "idle";
-  return g.status;
-}
 export async function loadDraft(): Promise<WorkspaceDraft | null> {
   const db = await openDb();
   try {
@@ -60,6 +45,7 @@ export async function loadDraft(): Promise<WorkspaceDraft | null> {
       r.onsuccess = () => {
         const d = r.result;
         if (!d) {
+          saved = { mark: EMPTY, step: undefined };
           resolve(null);
           return;
         }
@@ -71,16 +57,8 @@ export async function loadDraft(): Promise<WorkspaceDraft | null> {
           reject(new Error("Saved draft version cannot be restored."));
           return;
         }
-        d.groups = d.groups.map((g: ItemGroup) => ({
-          ...g,
-          status: restoredStatus(g),
-          error: restoredStatus(g) === "done" ? undefined : g.error,
-          postStatus: g.postStatus === "posting" ? "error" : g.postStatus,
-          postError:
-            g.postStatus === "posting"
-              ? "Publication was interrupted. Retry to check eBay before posting again."
-              : g.postError,
-        }));
+        d.groups = d.groups.map(restoredGroup);
+        remember(d);
         resolve(d);
       };
       r.onerror = () => reject(r.error);
@@ -105,13 +83,45 @@ export function storablePhoto(p: Photo): Photo {
   return p;
 }
 
+// What the browser's storage says now, as far as this page knows. Saving the
+// very same work is not a change (Olya, 23 Dec 2026): opening the lister in a
+// browser she had not used for days saved its old screen again, stamped as
+// new, and the cloud sync then sent the old drafts over the newer ones.
+const EMPTY = "empty";
+let saved: { mark: string; step: unknown } | undefined;
+const markOf = (d: unknown) => (!d || (isEmptyWorkScreen(d) && !hasMarks(d)) ? EMPTY : workMark(d));
+const hasMarks = (d: unknown) => {
+  const w = d as Partial<WorkspaceDraft>;
+  return Boolean(w.erasedPhotoIds?.length || w.deletedGroupIds?.length || w.binPrefix || w.skuStart);
+};
+function remember(d: WorkspaceDraft): void {
+  saved = { mark: markOf(d), step: d.step };
+}
+/** The cloud sync wrote the work screen itself: look at the storage again. */
+export function forgetSavedWork(): void {
+  saved = undefined;
+}
+
 let queue: Promise<void> = Promise.resolve();
 export function saveDraft(draft: WorkspaceDraft): Promise<void> {
   queue = queue
     .catch(() => {})
     .then(async () => {
-      const db = await openDb();
+      const mark = markOf(draft);
+      const raw = await openRawDb();
       try {
+        if (!saved) {
+          const now = await new Promise<WorkspaceDraft | undefined>((resolve, reject) => {
+            const r = raw.transaction("workspace").objectStore("workspace").get("current");
+            r.onsuccess = () => resolve(r.result);
+            r.onerror = () => reject(r.error);
+          });
+          saved = { mark: markOf(now), step: now?.step };
+        }
+        const same = saved.mark === mark;
+        if (same && saved.step === draft.step) return;
+        // Only the open page changed: kept here, and not news for the cloud.
+        const db = same ? raw : trackWrites(raw);
         await new Promise<void>((resolve, reject) => {
           const tx = db.transaction("workspace", "readwrite");
           tx.objectStore("workspace").put(
@@ -122,8 +132,12 @@ export function saveDraft(draft: WorkspaceDraft): Promise<void> {
           tx.onabort = () => reject(tx.error);
           tx.onerror = () => reject(tx.error);
         });
+        saved = { mark, step: draft.step };
+      } catch (e) {
+        saved = undefined;
+        throw e;
       } finally {
-        db.close();
+        raw.close();
       }
     });
   return queue;
