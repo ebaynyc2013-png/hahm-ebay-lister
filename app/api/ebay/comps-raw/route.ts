@@ -3,6 +3,7 @@ import { guardApiRequest, safeErrorResponse } from "@/lib/api-guard";
 import { EBAY_CURRENCY, EBAY_MARKETPLACE_ID, isEbayAppConfigured } from "@/lib/ebay/config";
 import { appToken } from "@/lib/ebay/taxonomy";
 import { searchComps } from "@/lib/ebay/comps";
+import { matchLevel, matchProfile, matchQueries } from "@/lib/ebay/price-match";
 import { boundedFetch } from "@/lib/network";
 import type { ListingResult } from "@/lib/types";
 
@@ -28,6 +29,7 @@ export async function POST(req: NextRequest) {
     const body = (await req.json()) as { listing: ListingResult; queries?: Query[] };
     const token = await appToken();
     const comps = await searchComps(token, body.listing);
+    const profile = matchProfile(body.listing);
     const raw = await Promise.all(
       (body.queries ?? []).slice(0, 5).map(async (x) => {
         const p = new URLSearchParams({
@@ -51,6 +53,7 @@ export async function POST(req: NextRequest) {
           items: ((d?.itemSummaries ?? []) as Record<string, any>[]).map((it) => ({
             id: it.itemId,
             t: it.title,
+            lv: matchLevel(String(it.title ?? ""), profile),
             p: Number(it.price?.value),
             s: it.shippingOptions?.[0]?.shippingCost?.value,
             c: it.conditionId,
@@ -59,7 +62,12 @@ export async function POST(req: NextRequest) {
         };
       }),
     );
-    return NextResponse.json({ ok: true, comps, raw });
+    return NextResponse.json({
+      ok: true,
+      comps,
+      raw,
+      words: { name: profile.name, core: profile.core, codes: profile.codes, kind: profile.kind, queries: matchQueries(body.listing, profile) },
+    });
   } catch (e) {
     return safeErrorResponse("ebay/comps-raw", e, "eBay's search did not answer.");
   }

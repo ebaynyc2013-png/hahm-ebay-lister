@@ -28,11 +28,11 @@ export default function PriceCheckPage() {
   }, []);
   const run = async () => {
     setBusy(true);
-    const out: { id: string; name: string; comps?: CompsSummary; raw?: unknown; error?: string }[] = [];
+    const out: { id: string; name: string; comps?: CompsSummary; raw?: unknown; words?: unknown; error?: string }[] = [];
     for (const p of plan) {
       const res = await apiPost("/api/ebay/comps-raw", { listing: p.listing, queries: p.queries });
-      const d = (await res.json().catch(() => ({}))) as { ok?: boolean; comps?: CompsSummary; raw?: unknown; error?: string };
-      out.push({ id: p.id, name: p.name, comps: d.comps, raw: d.raw, error: d.ok ? undefined : d.error || String(res.status) });
+      const d = (await res.json().catch(() => ({}))) as { ok?: boolean; comps?: CompsSummary; raw?: unknown; words?: unknown; error?: string };
+      out.push({ id: p.id, name: p.name, comps: d.comps, raw: d.raw, words: d.words, error: d.ok ? undefined : d.error || String(res.status) });
       setRows([...out]);
       if (res.status === 401) break;
     }
