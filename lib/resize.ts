@@ -7,6 +7,8 @@
 //                  sort payload tiny avoids Vercel's 4.5 MB request-body limit
 //                  when a whole batch is sent at once.
 
+import { photoMonth } from "./photo-month";
+
 const FULL_DIM = 1024;
 const FULL_QUALITY = 0.82;
 const THUMB_DIM = 360;
@@ -17,6 +19,7 @@ export interface ResizedImage {
   mediaType: "image/jpeg";
   data: string; // base64 (no prefix) ~1024px — for listing analysis
   previewUrl: string; // data url ~400px — for display + sorting
+  takenMonth?: string; // "2026-12", for the SKU; the copies above lose the date
 }
 
 export async function resizeImage(file: File): Promise<ResizedImage> {
@@ -32,11 +35,13 @@ export async function resizeImage(file: File): Promise<ResizedImage> {
     throw new Error("Photo is too large to upload.");
   const thumb = drawToJpeg(bitmap, THUMB_DIM, THUMB_QUALITY);
   if ("close" in bitmap) bitmap.close();
+  const takenMonth = await photoMonth(file);
   return {
     uploadData: upload.split(",")[1],
     mediaType: "image/jpeg",
     data: full.split(",")[1],
     previewUrl: thumb,
+    ...(takenMonth ? { takenMonth } : {}),
   };
 }
 

@@ -5,6 +5,7 @@ import type { ItemGroup, Photo } from "@/lib/types";
 import type { WriteMode } from "@/lib/write-queue";
 import { PhotoViewer, openOnKey } from "./PhotoViewer";
 import { ConfirmWindow } from "./ConfirmWindow";
+import { PhotoRemoveWindow } from "./PhotoRemoveWindow";
 
 interface ReviewBoardProps {
   groups: ItemGroup[];
@@ -22,8 +23,8 @@ interface ReviewBoardProps {
   onAddGroup: () => void;
   onWriteAll: () => void;
   onBack: () => void;
-  /** Erase a loose (Needs review) photo forever; the page checks no draft uses it. */
-  onErasePhoto?: (photoId: string) => void;
+  /** Erase loose (Needs review) photos forever; the page checks no draft uses them. */
+  onErasePhotos?: (photoIds: string[]) => void;
   /** What the last × did, shown under Needs review. */
   photoNote?: string;
 }
@@ -134,7 +135,7 @@ function Thumb({
   drag?: DragState;
   /** Click on the photo opens it big (Olya, 13 Dec 2026). */
   onOpen?: () => void;
-  /** The × that erases a loose photo forever, after Да / Нет (16 Dec 2026). */
+  /** The × that erases a loose photo forever, after a window asks (16 Dec 2026). */
   onErase?: () => void;
 }) {
   const photo = photoById(photoId);
@@ -271,10 +272,10 @@ export function ReviewBoard({
   onWriteAll,
   onWriteMode,
   onBack,
-  onErasePhoto,
+  onErasePhotos,
   photoNote,
 }: ReviewBoardProps) {
-  // The × on a Needs review photo asks Да / Нет first (Olya, 16 Dec 2026).
+  // The × on a Needs review photo asks first: this one, all, or cancel (Olya, 23 Dec 2026).
   const [erasingPhoto, setErasingPhoto] = useState<string | null>(null);
   // Delete asks Да / Нет first (Olya, 16 Dec 2026: "if I press Delete by mistake").
   const [deleting, setDeleting] = useState<ItemGroup | null>(null);
@@ -409,7 +410,7 @@ export function ReviewBoard({
                 groups={groups}
                 photoById={photoById}
                 onMovePhoto={onMovePhoto}
-                onErase={onErasePhoto ? () => setErasingPhoto(pid) : undefined}
+                onErase={onErasePhotos ? () => setErasingPhoto(pid) : undefined}
               />
             ))}
           </div>
@@ -435,16 +436,20 @@ export function ReviewBoard({
           {notNow ? ` · ${notNow} not now` : ""}
         </button>
       </div>
-      {erasingPhoto && onErasePhoto && (
-        <ConfirmWindow
-          question="Стереть это фото навсегда?"
-          detail="Фото сотрётся из листера и из облака. Вернуть его будет нельзя."
-          onYes={() => {
+      {erasingPhoto && onErasePhotos && (
+        <PhotoRemoveWindow
+          kind="erase"
+          count={orphanPhotos.length}
+          onOne={() => {
             const id = erasingPhoto;
             setErasingPhoto(null);
-            onErasePhoto(id);
+            onErasePhotos([id]);
           }}
-          onNo={() => setErasingPhoto(null)}
+          onAll={() => {
+            setErasingPhoto(null);
+            onErasePhotos(orphanPhotos.map((p) => p.id));
+          }}
+          onCancel={() => setErasingPhoto(null)}
         />
       )}
       {deleting && (

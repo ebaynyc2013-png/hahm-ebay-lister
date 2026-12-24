@@ -20,7 +20,7 @@ import {
   withoutDeletedGroups,
   withoutErased,
 } from "@/lib/erase-card";
-import { ConfirmWindow } from "./ConfirmWindow";
+import { PhotoRemoveWindow } from "./PhotoRemoveWindow";
 import { draftPhotosToFind, mayGoBack, photosToFetch, putBackFound } from "@/lib/photo-repair";
 import {
   deleteFromHistory,
@@ -41,7 +41,7 @@ import { lookupEvidence, lookupFacts, needsLookup, type ProductLookup } from "@/
 import { reviseListing } from "./reviseClient";
 import type { CategoryPick } from "@/lib/category-pick";
 import type { StepTiming } from "@/lib/step-times";
-import { buildSku, nextIndexFromSkus, skuPrefix } from "@/lib/sku";
+import { buildSku, nextIndexFromSkus, numberBatch, skuPrefix } from "@/lib/sku";
 import { chunkImagesForUpload } from "@/lib/uploadBatches";
 import { ACCOUNT_CHANGED, EbayConnect } from "./EbayConnect";
 import { offerChoice } from "@/lib/offers";
@@ -168,6 +168,8 @@ async function runPool<T>(
 
 export default function Home() {
   const [photos, setPhotos] = useState<Photo[]>([]);
+  // The old "Shelf / bin" text. No longer shown or used in a SKU (Olya, 23 Dec
+  // 2026); it only stays in the saved work as it was.
   const [binPrefix, setBinPrefix] = useState("");
   const [step, setStep] = useState<Step>("upload");
   const [groups, setGroups] = useState<ItemGroup[]>([]);
@@ -185,9 +187,11 @@ export default function Home() {
   const [bigPhoto, setBigPhoto] = useState<number | null>(null);
   const [sorting, setSorting] = useState(false);
   const [sortProgress, setSortProgress] = useState<string | null>(null);
-  // Where bin lettering starts — continues after SKUs already on eBay, so a
-  // second batch from bin K31 gets K31-N… instead of colliding with K31-A.
+  // Where the old day-by-day numbering started. Kept as it was, like the text
+  // above: every number now comes from the SKUs in use.
   const [skuStart, setSkuStart] = useState(0);
+  // How far each month's numbers go on eBay, as last asked this visit.
+  const ebaySkuIndex = useRef(new Map<string, number>());
   const [error, setError] = useState<string | null>(null);
   const [ebayConnected, setEbayConnected] = useState(false);
   // Which eBay account posts go to (1 Nov 2026: jewelry and clothing on
@@ -215,7 +219,8 @@ export default function Home() {
   // or in Sort (Olya, 16 Dec 2026). Until History is read, Sort waits, so it
   // never sorts (and pays for) a History draft's photos again.
   const [historyReady, setHistoryReady] = useState(false);
-  // The × on a loose photo asks Да / Нет first; then a short note says what happened.
+  // The × on a loose photo opens a window first: this photo, all, or cancel
+  // (Olya, 23 Dec 2026). Then a short note says what happened.
   const [askErasePhoto, setAskErasePhoto] = useState<string | null>(null);
   const [photoNote, setPhotoNote] = useState("");
   const historyIds = useMemo(() => historyPhotoIds(history), [history]);
@@ -923,23 +928,31 @@ export default function Home() {
   };
 
   /**
-   * The × on a loose photo (first page, Needs review) erases it forever: from
-   * this Chrome, from the work screen and, after the next save, from the
-   * lister cloud, so it never comes back (Olya, 16 Dec 2026). A photo a draft
-   * uses — on the work screen or in History — is never erased this way.
+   * The × on a loose photo (first page, Needs review) erases it forever, or
+   * all of them at once (23 Dec 2026): from this Chrome, from the work screen
+   * and, after the next save, from the lister cloud, so they never come back
+   * (Olya, 16 Dec 2026). A photo a draft uses — on the work screen or in
+   * History — is never erased this way.
    */
-  const erasePhotoForever = (id: string) => {
-    if (!historyReady || !canErasePhoto(id, groupsRef.current, historyIds)) {
+  const erasePhotosForever = (asked: string[]) => {
+    const ids = historyReady
+      ? asked.filter((id) => canErasePhoto(id, groupsRef.current, historyIds))
+      : [];
+    if (!ids.length) {
       setPhotoNote("Это фото есть в черновике, поэтому крестик его не стирает.");
       return;
     }
-    const left = withoutErased(new Set([id]), photosRef.current, orphanIdsRef.current, groupsRef.current);
+    const left = withoutErased(new Set(ids), photosRef.current, orphanIdsRef.current, groupsRef.current);
     setPhotos(left.photos);
     setOrphanIds(left.orphanIds);
-    setErasedPhotoIds((prev) => mergeErased(prev, [id]));
-    setPhotoNote("Фото стёрто навсегда. Из облака оно сотрётся после следующего сохранения.");
-    note("erase loose photo");
-    eraseFromCloud([id]);
+    setErasedPhotoIds((prev) => mergeErased(prev, ids));
+    setPhotoNote(
+      ids.length === 1
+        ? "Фото стёрто навсегда. Из облака оно сотрётся после следующего сохранения."
+        : `Стёрто навсегда фото: ${ids.length}. Из облака они сотрутся после следующего сохранения.`,
+    );
+    note(`erase loose photos=${ids.length}`);
+    eraseFromCloud(ids);
   };
 
   const onDrop = (e: React.DragEvent) => {
@@ -949,8 +962,8 @@ export default function Home() {
   };
 
   // ── SKU numbering ───────────────────────────────────────
-  // Today's items are numbered 1, 2, 3… (2026-10-30-1). A second batch the
-  // same day continues after every SKU already in use — on eBay, on this
+  // A month's items are numbered 1, 2, 3… (Dec-2026-1). Every next batch of
+  // that month continues after every SKU already in use — on eBay, on this
   // screen and in History — so no two items ever share a SKU.
   const nextSkuIndex = async (prefix: string): Promise<number> => {
     const local = nextIndexFromSkus(
@@ -961,11 +974,26 @@ export default function Home() {
     try {
       const r = await apiPost("/api/ebay/next-sku", { prefix });
       const d = (await readJson(r)) as { ok?: boolean; nextIndex?: number };
-      if (d.ok && Number.isInteger(d.nextIndex)) remote = d.nextIndex as number;
+      if (d.ok && Number.isInteger(d.nextIndex)) {
+        remote = d.nextIndex as number;
+        ebaySkuIndex.current.set(prefix, remote);
+      }
     } catch {
       /* not connected or lookup failed — this device's numbering only */
     }
     return Math.max(local, remote);
+  };
+  /** The month an item's photos were taken in: its first photo that says one. */
+  const itemSkuPrefix = (photoIds: string[]): string =>
+    skuPrefix(
+      photoIds.map((id) => photosRef.current.find((p) => p.id === id)?.takenMonth).find(Boolean),
+    );
+  /** New SKUs for a batch of items, given each one's photos. */
+  const newSkus = async (items: string[][]): Promise<string[]> => {
+    const prefixes = items.map(itemSkuPrefix);
+    const used = new Map<string, number>();
+    for (const p of new Set(prefixes)) used.set(p, await nextSkuIndex(p));
+    return numberBatch(prefixes, used);
   };
 
   // ── Sort ────────────────────────────────────────────────
@@ -978,9 +1006,6 @@ export default function Home() {
     setSorting(true);
     setError(null);
     try {
-      const prefix = skuPrefix(binPrefix);
-      const skuOffset = await nextSkuIndex(prefix);
-
       // Sort in chunks so each request's thumbnail payload stays small.
       type RawGroup = { name: string; photoIds: string[] };
       const chunkResults: RawGroup[][] = [];
@@ -1033,14 +1058,14 @@ export default function Home() {
         .filter((p) => !assigned.has(p.id))
         .map((p) => p.id);
 
+      const skus = await newSkus(merged.map((g) => g.photoIds));
       const nextGroups: ItemGroup[] = merged.map((g, i) => ({
         id: newId(),
-        sku: buildSku(prefix, skuOffset + i),
+        sku: skus[i],
         name: g.name,
         photoIds: g.photoIds,
         status: "idle",
       }));
-      setSkuStart(skuOffset);
       const stay = await moveWrittenToHistory();
       setGroups([...stay, ...nextGroups]);
       setOrphanIds([...orphanIdsAll, ...leftover]);
@@ -1151,9 +1176,9 @@ export default function Home() {
 
   const addGroup = () =>
     setGroups((prev) => {
-      const prefix = skuPrefix(binPrefix);
+      const prefix = skuPrefix();
       const next = Math.max(
-        skuStart,
+        ebaySkuIndex.current.get(prefix) ?? 0,
         nextIndexFromSkus(
           [...prev, ...history.map((h) => h.group)].map((g) => g.sku),
           prefix,
@@ -2070,11 +2095,18 @@ export default function Home() {
     () => uploadPagePhotos(photos, groups, historyIds),
     [photos, groups, historyIds],
   );
+  // What "all" in the × window erases here: the photos no item or draft uses.
+  const erasableUpIds = useMemo(
+    () => upPhotos.map((p) => p.id).filter((id) => canErasePhoto(id, groups, historyIds)),
+    [upPhotos, groups, historyIds],
+  );
   const reviewOrphans = useMemo(() => reviewOrphanIds(orphanIds, historyIds), [orphanIds, historyIds]);
   const itemsGroups = useMemo(() => itemsScreenGroups(groups), [groups]);
   const writtenCount = useMemo(() => groups.filter(isWritten).length, [groups]);
   const usableGroups = useMemo(
-    () => groups.filter((g) => g.photoIds.length > 0),
+    // A written draft stays on the screen with no photos too: "Убрать все фото"
+    // takes the photos off, never the listing (23 Dec 2026).
+    () => groups.filter((g) => g.photoIds.length > 0 || isWritten(g)),
     [groups],
   );
   // The drafts screen leaves out "Not now" items nobody wrote yet: they wait
@@ -2162,36 +2194,11 @@ export default function Home() {
               1 · Add all your photos
             </h2>
 
-            <div className="field bin-field">
-              <label htmlFor="bin">
-                Shelf / bin{" "}
-                <span
-                  style={{
-                    fontWeight: 400,
-                    textTransform: "none",
-                    letterSpacing: 0,
-                  }}
-                >
-                  (optional — where these items are stored)
-                </span>
-              </label>
-              <input
-                id="bin"
-                type="text"
-                placeholder="e.g. B12"
-                value={binPrefix}
-                onChange={(e) => setBinPrefix(e.target.value)}
-                autoCapitalize="characters"
-              />
-              {/* Today's date is the browser's own — the server's may differ. */}
-              <span className="field-hint" suppressHydrationWarning>
-                Each item gets {buildSku(skuPrefix(binPrefix), 0)},{" "}
-                {buildSku(skuPrefix(binPrefix), 1)}… — today&apos;s date and the
-                item&apos;s number that day; a second batch today continues the
-                numbering. Enter the cost of goods on a card and its SKU ends
-                with -COG12. You can edit any SKU after sorting.
-              </span>
-            </div>
+            {/* This month is the browser's own — the server's may differ. */}
+            <p className="field-hint sku-hint" suppressHydrationWarning>
+              SKUs: {buildSku(skuPrefix(), 0)}, {buildSku(skuPrefix(), 1)}… — the month the photos
+              were taken and the item&apos;s number. The cost of goods adds -COG5 at the end.
+            </p>
 
             <div
               className={`dropzone${dragging ? " dragging" : ""}`}
@@ -2277,15 +2284,19 @@ export default function Home() {
               onClose={() => setBigPhoto(null)}
             />
             {askErasePhoto && (
-              <ConfirmWindow
-                question="Стереть это фото навсегда?"
-                detail="Фото сотрётся из листера и из облака. Вернуть его будет нельзя."
-                onYes={() => {
+              <PhotoRemoveWindow
+                kind="erase"
+                count={erasableUpIds.length}
+                onOne={() => {
                   const id = askErasePhoto;
                   setAskErasePhoto(null);
-                  erasePhotoForever(id);
+                  erasePhotosForever([id]);
                 }}
-                onNo={() => setAskErasePhoto(null)}
+                onAll={() => {
+                  setAskErasePhoto(null);
+                  erasePhotosForever(erasableUpIds);
+                }}
+                onCancel={() => setAskErasePhoto(null)}
               />
             )}
 
@@ -2300,16 +2311,14 @@ export default function Home() {
                 disabled={!upPhotos.length || upPhotos.length > 24 || sorting || !historyReady}
                 onClick={async () => {
                   const id = newId();
-                  const prefix = skuPrefix(binPrefix);
-                  const start = await nextSkuIndex(prefix);
                   const ids = upPhotos.map((p) => p.id);
+                  const [sku] = await newSkus([ids]);
                   const stay = await moveWrittenToHistory();
-                  setSkuStart(start);
                   setGroups([
                     ...stay,
                     {
                       id,
-                      sku: buildSku(prefix, start),
+                      sku,
                       name: "Single item",
                       photoIds: ids,
                       status: "idle",
@@ -2363,7 +2372,7 @@ export default function Home() {
         <ReviewBoard
           groups={itemsGroups}
           orphanIds={reviewOrphans}
-          onErasePhoto={erasePhotoForever}
+          onErasePhotos={erasePhotosForever}
           photoNote={photoNote}
           photoById={photoById}
           onRename={rename}

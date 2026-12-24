@@ -813,46 +813,45 @@ test("each listing gets the seller's least-used phrases, and a used one waits it
   expect(secondRings).not.toContain("rings-1");
 });
 
-// The seller's SKU (30 Oct 2026): 2026-10-30-1-COG12 — the day the listing
-// was made, its number that day, and what she paid.
-function today() {
+// The seller's SKU (Olya, 23 Dec 2026): Dec-2026-1-COG5 — the month the photos
+// were taken, the item's number, and what she paid.
+function thisMonth() {
   const d = new Date();
-  const p = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+  return `${d.toLocaleString("en-US", { month: "short" })}-${d.getFullYear()}`;
 }
 
-test("SKU: today's date, the item's number that day, and the cost of goods", async ({
+test("SKU: month, year, the item's number, and the cost of goods", async ({
   page,
 }) => {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await setup(page);
-  const day = today();
-  await expect(page.locator(".bin-field .field-hint")).toContainText(
-    `${day}-1, ${day}-2`,
+  const month = thisMonth();
+  await expect(page.locator(".sku-hint")).toContainText(
+    `${month}-1, ${month}-2`,
   );
   await draft(page);
   const sku = page.getByLabel("SKU", { exact: true });
-  await expect(sku).toHaveValue(`${day}-1`);
+  await expect(sku).toHaveValue(`${month}-1`);
 
   const cost = page.getByLabel("Cost of goods", { exact: true });
   await cost.fill("12");
-  await expect(sku).toHaveValue(`${day}-1-COG12`);
+  await expect(sku).toHaveValue(`${month}-1-COG12`);
   await cost.fill("");
-  await expect(sku).toHaveValue(`${day}-1`);
+  await expect(sku).toHaveValue(`${month}-1`);
   await cost.fill("7");
-  await expect(sku).toHaveValue(`${day}-1-COG7`);
-  await expect(page.locator(".sku-tag")).toHaveText(`${day}-1-COG7`);
+  await expect(sku).toHaveValue(`${month}-1-COG7`);
+  await expect(page.locator(".sku-tag")).toHaveText(`${month}-1-COG7`);
 
-  // The next item the same day continues the numbering, not starting over.
+  // The next item that month continues the numbering, not starting over.
   await page.getByRole("button", { name: "← Back to items" }).click();
   await page.getByRole("button", { name: "← Back to photos" }).click();
   await page.getByRole("button", { name: "These photos are one item" }).click();
-  await expect(page.getByLabel("Item SKU / bin code")).toHaveValue(`${day}-2`);
+  await expect(page.getByLabel("Item SKU / bin code")).toHaveValue(`${month}-2`);
   expect(errors).toEqual([]);
 });
 
-test("SKU numbering continues after the day's items already on eBay", async ({
+test("SKU numbering continues after the month's items already on eBay, with nothing in front", async ({
   page,
 }) => {
   await setup(page);
@@ -860,14 +859,101 @@ test("SKU numbering continues after the day's items already on eBay", async ({
   await page.route("**/api/ebay/next-sku", (r) =>
     r.fulfill({ json: { ok: true, nextIndex: 4, connected: true } }),
   );
-  await page.locator("#bin").fill("B12");
+  await expect(page.locator("#bin")).toHaveCount(0);
   await page.locator("input[type=file]").setInputFiles([
     { name: "front.png", mimeType: "image/png", buffer: png },
   ]);
   await page.getByRole("button", { name: "These photos are one item" }).click();
   await expect(page.getByLabel("Item SKU / bin code")).toHaveValue(
-    `B12-${today()}-5`,
+    `${thisMonth()}-5`,
   );
+});
+
+test("the SKU's month is the one in the phone's file name, not today's", async ({ page }) => {
+  await setup(page);
+  await page.locator("input[type=file]").setInputFiles([
+    { name: "20260914_160144.png", mimeType: "image/png", buffer: png },
+  ]);
+  await expect(page.locator(".thumb")).toHaveCount(1);
+  // Still known after the work is saved and opened again.
+  await expect(page.getByText("Saved on this device")).toBeVisible();
+  await page.reload();
+  await expect(page.locator(".thumb")).toHaveCount(1);
+  await page.getByRole("button", { name: "These photos are one item" }).click();
+  await expect(page.getByLabel("Item SKU / bin code")).toHaveValue("Sep-2026-1");
+});
+
+// The × on a photo (Olya, 23 Dec 2026, after Vendoo's window): this one, all, or cancel.
+test("× on a loose photo: cancel keeps it, one erases one, all erases the rest", async ({ page }) => {
+  await setup(page);
+  await page.locator("input[type=file]").setInputFiles(
+    ["a", "b", "c", "d"].map((n) => ({ name: `${n}.png`, mimeType: "image/png", buffer: png })),
+  );
+  await expect(page.locator(".thumb")).toHaveCount(4);
+  const x = page.getByRole("button", { name: "Стереть фото навсегда" }).first();
+  const win = page.getByRole("dialog", { name: "Стереть фото навсегда?" });
+
+  await x.click();
+  await expect(win.getByRole("button")).toHaveText(["Стереть это фото", "Стереть все фото (4)", "Отмена"]);
+  await win.getByRole("button", { name: "Отмена" }).click();
+  await expect(win).toHaveCount(0);
+  await expect(page.locator(".thumb")).toHaveCount(4);
+
+  await x.click();
+  await win.getByRole("button", { name: "Стереть это фото" }).click();
+  await expect(page.locator(".thumb")).toHaveCount(3);
+
+  await x.click();
+  await win.getByRole("button", { name: "Стереть все фото (3)" }).click();
+  await expect(page.locator(".thumb")).toHaveCount(0);
+
+  await expect(page.getByText("Saved on this device")).toBeVisible();
+  await page.reload();
+  await expect(page.getByText("Restoring saved work…")).toBeHidden();
+  await expect(page.locator(".thumb")).toHaveCount(0);
+});
+
+test("× on a draft's photo: one or all leave the draft and go back to the first page; other loose photos stay", async ({
+  page,
+}) => {
+  await setup(page);
+  await draft(page);
+  const cells = page.locator(".photo-cell");
+  await expect(cells).toHaveCount(2);
+  const win = page.getByRole("dialog", { name: "Убрать фото из черновика?" });
+
+  await cells.first().hover();
+  await page.getByRole("button", { name: "Remove photo 1" }).click();
+  await expect(win.getByRole("button")).toHaveText(["Убрать это фото", "Убрать все фото (2)", "Отмена"]);
+  await page.keyboard.press("Escape");
+  await expect(win).toHaveCount(0);
+  await expect(cells).toHaveCount(2);
+
+  await page.getByRole("button", { name: "Remove photo 1" }).click();
+  await win.getByRole("button", { name: "Убрать это фото" }).click();
+  await expect(cells).toHaveCount(1);
+  // One photo left: "all" would say the same thing, so it is not shown.
+  await page.getByRole("button", { name: "Remove photo 1" }).click();
+  await expect(win.getByRole("button")).toHaveText(["Убрать это фото", "Отмена"]);
+  await win.getByRole("button", { name: "Отмена" }).click();
+
+  // The photo taken off is on the first page, and "all" there leaves the draft's photo alone.
+  await expect(page.getByText("Saved on this device")).toBeVisible();
+  await page.getByRole("button", { name: "← Back to items" }).click();
+  await page.getByRole("button", { name: "← Back to photos" }).click();
+  await expect(page.locator(".thumb")).toHaveCount(1);
+});
+
+test("all of a draft's photos leave it at once; the text stays", async ({ page }) => {
+  await setup(page);
+  await draft(page);
+  await page.getByRole("button", { name: "Remove photo 2" }).click();
+  await page.getByRole("button", { name: "Убрать все фото (2)" }).click();
+  await expect(page.locator(".photo-cell")).toHaveCount(0);
+  await expect(page.locator(".df-title")).toHaveValue("Canon R5 Camera");
+  await page.getByRole("button", { name: "← Back to items" }).click();
+  await page.getByRole("button", { name: "← Back to photos" }).click();
+  await expect(page.locator(".thumb")).toHaveCount(2);
 });
 
 test("Size is chosen from eBay's list on the card, even where eBay calls it free text", async ({

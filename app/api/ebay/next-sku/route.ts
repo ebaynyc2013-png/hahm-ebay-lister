@@ -8,9 +8,9 @@ import { EBAY_INV_BASE } from "@/lib/ebay/config";
 import { guardApiRequest } from "@/lib/api-guard";
 import { nextIndexFromSkus, sanitizeSku } from "@/lib/sku";
 
-// Where should today's numbering continue? Scans the seller's existing
-// inventory SKUs so a second batch on 2026-10-30 starts after the last number
-// already used (2026-10-30-6, -7, …) instead of colliding with 2026-10-30-1.
+// Where should a month's numbering continue? Scans the seller's existing
+// inventory SKUs so the next batch of December photos starts after the last
+// number already used (Dec-2026-6, -7, …) instead of colliding with Dec-2026-1.
 
 export const maxDuration = 30;
 
@@ -30,7 +30,7 @@ async function handle(req: NextRequest) {
   }
   if (!prefix) {
     return NextResponse.json(
-      { ok: false, error: "Missing bin prefix." },
+      { ok: false, error: "Missing SKU month." },
       { status: 400 },
     );
   }

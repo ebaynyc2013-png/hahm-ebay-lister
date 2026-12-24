@@ -17,6 +17,8 @@ export interface PhotoRef {
   id: string;
   mediaType: string;
   analysisSelected?: boolean;
+  /** Goes with the reference: the stored picture does not hold it. */
+  takenMonth?: string;
 }
 
 export const isPhotoRef = (v: unknown): v is PhotoRef =>
@@ -49,6 +51,7 @@ export function packRecord(value: unknown): { json: string; photos: Map<string, 
       photos.set(v.id, v);
       const ref: PhotoRef = { __photo: 1, id: v.id, mediaType: v.mediaType };
       if (v.analysisSelected !== undefined) ref.analysisSelected = v.analysisSelected;
+      if (v.takenMonth) ref.takenMonth = v.takenMonth;
       return ref;
     }
     return v;
@@ -72,7 +75,13 @@ export function unpackRecord(json: string, photo: (ref: PhotoRef) => Photo | und
     if (isPhotoRef(v)) {
       const p = photo(v);
       if (!p) return v; // kept as a reference; the caller decides
-      return v.analysisSelected === undefined ? p : { ...p, analysisSelected: v.analysisSelected };
+      return v.analysisSelected === undefined && !v.takenMonth
+        ? p
+        : {
+            ...p,
+            ...(v.analysisSelected === undefined ? {} : { analysisSelected: v.analysisSelected }),
+            ...(v.takenMonth ? { takenMonth: v.takenMonth } : {}),
+          };
     }
     return v;
   });

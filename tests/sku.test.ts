@@ -1,80 +1,84 @@
 import { describe, expect, it } from "vitest";
 import {
   buildSku,
-  dateCode,
   nextIndexFromSkus,
+  numberBatch,
   sanitizeSku,
   skuPrefix,
   withCost,
 } from "@/lib/sku";
 
-// The seller's format, 30 Oct 2026: 2026-10-30-1-COG12.
-const OCT30 = new Date(2026, 9, 30, 20, 13);
+// The seller's format, 23 Dec 2026: Dec-2026-1, and -COG5 once she enters the cost.
+const DEC = new Date(2026, 11, 23, 22, 21);
 
-describe("SKU: date, number of the day, cost of goods", () => {
-  it("dates the SKU with the day the listing is made, year first", () => {
-    expect(dateCode(OCT30)).toBe("2026-10-30");
-    expect(dateCode(new Date(2027, 0, 5))).toBe("2027-01-05");
+describe("SKU: month, year, the item's number, cost of goods", () => {
+  it("is exactly the SKU she asked for", () => {
+    expect(buildSku(skuPrefix("2026-12", DEC), 0)).toBe("Dec-2026-1");
+    expect(buildSku(skuPrefix("2026-12", DEC), 1)).toBe("Dec-2026-2");
+    expect(withCost("Dec-2026-1", 5)).toBe("Dec-2026-1-COG5");
+    expect(withCost("Dec-2026-1", 38)).toBe("Dec-2026-1-COG38");
   });
 
-  it("numbers the items of the day 1, 2, 3…", () => {
-    const p = skuPrefix("", OCT30);
-    expect(p).toBe("2026-10-30");
-    expect(buildSku(p, 0)).toBe("2026-10-30-1");
-    expect(buildSku(p, 1)).toBe("2026-10-30-2");
-    expect(buildSku(p, 9)).toBe("2026-10-30-10");
+  it("starts with the month the photos were taken in", () => {
+    expect(skuPrefix("2026-11", DEC)).toBe("Nov-2026");
+    expect(skuPrefix("2027-01", new Date(2027, 1, 3))).toBe("Jan-2027");
+    expect(skuPrefix("2026-05", DEC)).toBe("May-2026");
   });
 
-  it("puts a shelf or bin in front when she types one", () => {
-    expect(buildSku(skuPrefix("B12", OCT30), 0)).toBe("B12-2026-10-30-1");
-    expect(buildSku(skuPrefix("  ", OCT30), 0)).toBe("2026-10-30-1");
+  it("starts with this month when the photos do not say", () => {
+    expect(skuPrefix(undefined, DEC)).toBe("Dec-2026");
+    expect(skuPrefix("", new Date(2027, 0, 1))).toBe("Jan-2027");
+    expect(skuPrefix("2026-13", DEC)).toBe("Dec-2026");
   });
 
-  it("ends the SKU with the cost in whole dollars", () => {
-    expect(withCost("2026-10-30-1", 12)).toBe("2026-10-30-1-COG12");
-    expect(withCost("2026-10-30-1", 4.6)).toBe("2026-10-30-1-COG5");
-    expect(withCost("2026-10-30-1", 0)).toBe("2026-10-30-1-COG0");
+  it("has no cost at the end until she enters one, and follows her changes", () => {
+    expect(withCost("Dec-2026-1", "")).toBe("Dec-2026-1");
+    expect(withCost("Dec-2026-1", undefined)).toBe("Dec-2026-1");
+    expect(withCost("Dec-2026-1", 4.6)).toBe("Dec-2026-1-COG5");
+    expect(withCost("Dec-2026-1-COG12", 15)).toBe("Dec-2026-1-COG15");
+    expect(withCost("Dec-2026-1-COG12", "")).toBe("Dec-2026-1");
+    expect(withCost("Dec-2026-1", -3)).toBe("Dec-2026-1");
   });
 
-  it("replaces the cost when it changes and takes it off when emptied", () => {
-    expect(withCost("2026-10-30-1-COG12", 15)).toBe("2026-10-30-1-COG15");
-    expect(withCost("2026-10-30-1-COG12", "")).toBe("2026-10-30-1");
-    expect(withCost("2026-10-30-1", -3)).toBe("2026-10-30-1");
+  it("changes only the cost of an item that already has an old SKU", () => {
+    expect(withCost("2026-12-13-11-COG7", 9)).toBe("2026-12-13-11-COG9");
+    expect(withCost("sep-2026-2026-12-13-4", 9)).toBe("sep-2026-2026-12-13-4-COG9");
   });
 
   it("uses only letters, digits and hyphens — what every marketplace takes", () => {
-    const sku = withCost(buildSku(skuPrefix("B12", OCT30), 3), 12);
-    expect(sku).toBe("B12-2026-10-30-4-COG12");
+    const sku = withCost(buildSku(skuPrefix("2026-12", DEC), 3), 12);
     expect(sku).toMatch(/^[A-Za-z0-9-]+$/);
     expect(sanitizeSku(sku)).toBe(sku);
   });
 
   it("never runs past eBay's 50 characters, cost kept", () => {
-    const long = "X".repeat(48);
-    const sku = withCost(long, 125);
+    const sku = withCost("X".repeat(48), 125);
     expect(sku.length).toBeLessThanOrEqual(50);
     expect(sku.endsWith("-COG125")).toBe(true);
   });
 
-  it("continues the numbering after SKUs already used that day", () => {
-    const used = [
-      "2026-10-30-1",
-      "2026-10-30-4-COG12",
-      "2026-10-30-2-COG5",
-      "2026-10-29-9",
-      "B12-2026-10-30-7",
-      "A-d550ce345f0d",
-    ];
-    expect(nextIndexFromSkus(used, "2026-10-30")).toBe(4);
-    expect(buildSku("2026-10-30", nextIndexFromSkus(used, "2026-10-30"))).toBe(
-      "2026-10-30-5",
-    );
-    expect(nextIndexFromSkus(used, "B12-2026-10-30")).toBe(7);
-    expect(nextIndexFromSkus(used, "2026-10-31")).toBe(0);
+  it("continues after the numbers already used for that month", () => {
+    const used = ["Dec-2026-1", "Dec-2026-4-COG12", "Dec-2026-2-COG5", "Nov-2026-9", "A-d550ce345f0d"];
+    expect(nextIndexFromSkus(used, "Dec-2026")).toBe(4);
+    expect(nextIndexFromSkus(used, "Nov-2026")).toBe(9);
+    expect(nextIndexFromSkus(used, "Jan-2027")).toBe(0);
   });
 
-  it("does not mistake another day for today", () => {
-    expect(nextIndexFromSkus(["2026-10-3-9"], "2026-10-30")).toBe(0);
-    expect(nextIndexFromSkus(["2026-10-30-9"], "2026-10-3")).toBe(0);
+  it("does not take an old SKU for a number of the month", () => {
+    const old = [
+      "2026-12-13-11",
+      "2026-12-13-11-COG5",
+      "sep-2026-2026-12-13-7",
+      "sep-2026-2026-12-13-7-COG5",
+      "dec-2026-2026-12-13-7-COG5",
+    ];
+    expect(nextIndexFromSkus(old, "Dec-2026")).toBe(0);
+    expect(nextIndexFromSkus(old, "Sep-2026")).toBe(0);
+  });
+
+  it("numbers a batch in its order, each month on its own", () => {
+    expect(
+      numberBatch(["Dec-2026", "Nov-2026", "Dec-2026"], new Map([["Dec-2026", 4], ["Nov-2026", 0]])),
+    ).toEqual(["Dec-2026-5", "Nov-2026-1", "Dec-2026-6"]);
   });
 });
