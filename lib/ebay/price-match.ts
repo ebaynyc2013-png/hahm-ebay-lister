@@ -100,6 +100,7 @@ const OPPOSITES: string[][][] = [
   [["peep toe", "open toe"], ["pointed toe", "pointed"], ["round toe"], ["almond toe"], ["square toe"]],
   [["long sleeve", "long sleeves"], ["short sleeve", "short sleeves", "cap sleeve"], ["sleeveless"]],
 ];
+const FABRICS = "suede leather wool silk viscose cotton cashmere velvet denim linen polyester".split(" ");
 // Another kind of footwear than hers, even when its title also says "heels".
 const FOOTWEAR = "boot boots bootie booties sandal sandals sneaker sneakers loafer loafers flats mule mules wedge wedges clog clogs slippers".split(" ");
 
@@ -225,6 +226,9 @@ export function matchLevel(title: string, p: MatchProfile): MatchLevel {
   }
   if (p.kind.some((k) => ["pumps", "sandals", "boots", "sneakers", "flats"].includes(k)))
     for (const w of FOOTWEAR) if (t.has(w) && !p.own.has(w) && !p.kind.includes(w)) return null;
+  // Suede is not leather, wool is not silk: only when both titles say so.
+  const cloth = FABRICS.filter((w) => p.own.has(w));
+  if (!p.jewelry && cloth.length && FABRICS.some((w) => t.has(w)) && !cloth.some((w) => t.has(w))) return null;
   const colors = [...t].filter((w) => COLORS.has(w));
   if (p.colors.length && colors.length && !colors.some((w) => p.colors.includes(w))) return null;
   if (!p.core.length) return p.brand.length ? "similar" : null;

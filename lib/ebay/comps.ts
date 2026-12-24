@@ -317,6 +317,10 @@ export async function searchComps(
     if (!it.itemId || seen.has(it.itemId) || !it.itemWebUrl) return false;
     seen.add(it.itemId);
     const title = String(it.title || "");
+    // The same seller's card put up twice counts once.
+    const twin = `${title.toLowerCase().trim()}|${it.price?.value}`;
+    if (seen.has(twin)) return false;
+    seen.add(twin);
     if (!matchesApparelSize(title, listing)) return false;
     // GTIN retrieval matches the product identifier even when sellers omit it
     // from their titles.

@@ -43,6 +43,7 @@ describe("eBay's free price check", () => {
     expect(level(choker, "David Yurman Sterling Silver Black Onyx Bead Station Chain Necklace")).toBe(null);
     expect(level(pumps, "CASADEI Black Suede Pointed Toe Pumps")).toBe(null);
     expect(level(pumps, "Casadei Black Suede Block Heel Sandals Peep Toe")).toBe(null);
+    expect(level(pumps, "Casadei Black Patent Leather Peep Toe Pumps Bronze")).toBe(null);
     expect(level(pumps, "Casadei Burgundy Suede Peep Toe Pumps")).toBe(null);
   });
   it("keeps to her shade when three listings name it", () => {
