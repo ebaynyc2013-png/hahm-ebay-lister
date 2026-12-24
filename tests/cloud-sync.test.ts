@@ -341,3 +341,26 @@ it("the cloud refuses an empty work screen over one with items", async () => {
   expect(res.refused).toEqual(["current"]);
   expect(JSON.parse(store.h.get(K.rec)!.get("current")!).groups).toHaveLength(1);
 });
+
+it("a small copy shown from another Chrome's History never takes the big photo away (Olya, 23 Dec 2026)", async () => {
+  store.h.clear();
+  blobs.clear();
+  const a = await browser();
+  await a.sync.pull();
+  await a.drafts.saveDraft(draft([photo("photo-lancome-1", "BIG")], [group("lancome", "photo-lancome-1")], 1000) as any);
+  await a.sync.push();
+
+  // The other Chrome has the draft, but only a small copy of its photo.
+  const b = await browser();
+  await b.sync.pull();
+  const small = { ...photo("photo-lancome-1", ""), data: "", uploadData: undefined };
+  await b.drafts.saveDraft(draft([small], [group("lancome", "photo-lancome-1")], 2000) as any);
+  await b.sync.push();
+
+  use(a);
+  await a.sync.pull();
+  const here = await a.drafts.loadDraft();
+  expect(here?.photos).toHaveLength(1);
+  expect(here?.photos[0].data).toBe(b64("analysis-photo-lancome-1"));
+  expect([...blobs.keys()].some((k) => k.endsWith("photo-lancome-1.jpg"))).toBe(true);
+});

@@ -8,6 +8,7 @@ import {
   resetHistoryMemo,
   saveToHistory,
 } from "@/lib/history-store";
+import { draftPhotosToFind, putBackFound } from "@/lib/photo-repair";
 import type { ItemGroup, Photo } from "@/lib/types";
 
 const photo = (id: string): Photo => ({
@@ -123,4 +124,26 @@ describe("History keeps every written card", () => {
     await saveToHistory([card("shoes", ["p1"])], [photo("p1")]);
     expect((await loadDraft())?.groups[0].id).toBe("shoes");
   });
+});
+
+it("the Lancome draft: 0 photos on screen, 7 small copies in History, all 7 come back (Olya, 23 Dec 2026)", async () => {
+  const ids = Array.from({ length: 7 }, (_, i) => `l${i}`);
+  const smallCopies = ids.map((id) => ({ ...photo(id), data: "", uploadData: undefined, original: undefined }));
+  const palette = card("lancome", ids);
+  await saveToHistory([palette], smallCopies);
+
+  const want = draftPhotosToFind([], [palette]);
+  const here = await historyPhotos(want);
+  expect(here.map((p) => p.id)).toEqual(ids);
+  expect(here.every((p) => p.previewUrl && !p.data)).toBe(true);
+
+  // Even when the draft had already put them aside as lost.
+  const setAside = card("lancome", [], { lostPhotoIds: ids });
+  const small = new Set(ids);
+  const [back] = putBackFound([setAside], small, 12, small, new Set());
+  expect(back.photoIds).toEqual(ids);
+
+  // Showing them again changes nothing in History.
+  await saveToHistory([back], here);
+  expect((await historyPhotos(ids)).map((p) => p.id)).toEqual(ids);
 });

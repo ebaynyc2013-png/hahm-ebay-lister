@@ -25,6 +25,7 @@ import { logMistake } from "@/lib/mistake-log";
 import type { AspectMeta } from "@/lib/ebay/taxonomy";
 import type { ItemGroup, ListingResult, Photo } from "@/lib/types";
 import { canRestorePrevious } from "@/lib/previous-version";
+import { smallCopyCount } from "@/lib/full-photos";
 import { CopyButton } from "./CopyButton";
 import { OtherShopsTags } from "./OtherShopsTags";
 import { useDraftEbay } from "./useDraftEbay";
@@ -360,10 +361,10 @@ function DraftBody({ group: g, photoById, accountKey, onGroupEdit, onEdit, onRen
   const catLabel = (path: string) => path.split(" > ").slice(-2).join(" > ");
   const photos = g.photoIds.map((id) => photoById(id)).filter((p): p is Photo => Boolean(p));
   // Photos the item had that are not here: lost ones, and any not yet found.
-  const missingPhotos = new Set([
-    ...(g.lostPhotoIds ?? []),
-    ...g.photoIds.filter((id) => !photoById(id)),
-  ]).size;
+  const missingPhotos = new Set(
+    [...(g.lostPhotoIds ?? []), ...g.photoIds].filter((id) => !photoById(id)),
+  ).size;
+  const smallCopies = g.postStatus === "posted" ? 0 : smallCopyCount(photos);
   const movePhoto = (from: number, to: number) => {
     if (from === to) return;
     const order = photos.map((p) => p.id);
@@ -419,8 +420,20 @@ function DraftBody({ group: g, photoById, accountKey, onGroupEdit, onEdit, onRen
               {missingPhotos} photo{missingPhotos > 1 ? "s" : ""} of this listing{" "}
               {missingPhotos > 1 ? "were" : "was"} not found on this computer or in the cloud. Add{" "}
               {missingPhotos > 1 ? "them" : "it"} again with + (the empty places are free). If{" "}
-              {missingPhotos > 1 ? "they turn" : "it turns"} up later, ↩ Return to work in History brings{" "}
-              {missingPhotos > 1 ? "them" : "it"} back.
+              {missingPhotos > 1 ? "they turn" : "it turns"} up later, {missingPhotos > 1 ? "they come" : "it comes"}{" "}
+              back here by {missingPhotos > 1 ? "themselves" : "itself"}.
+            </p>
+          )}
+          {smallCopies > 0 && (
+            // Olya, 23 Dec 2026: the Lancome draft's photos came back from
+            // History as small copies (360 px). Enough to see the item, not
+            // for eBay (500 px or more): posting asks the cloud for the big
+            // copies and stops, free, if there are none.
+            <p className="hint photos-missing" role="status">
+              {smallCopies} photo{smallCopies > 1 ? "s are" : " is"} only a small copy, too small for eBay
+              (it needs 500 px). If the cloud has the big {smallCopies > 1 ? "copies" : "copy"}, posting
+              uses {smallCopies > 1 ? "them" : "it"}; if not, add {smallCopies > 1 ? "these photos" : "this photo"} again
+              with + and the small {smallCopies > 1 ? "copies make" : "copy makes"} room.
             </p>
           )}
           <div className="photo-row">

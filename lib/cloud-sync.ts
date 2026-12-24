@@ -20,6 +20,7 @@ import {
   fingerprint,
   isEmptyWorkScreen,
   isPhotoRef,
+  keepBigPhotos,
   mergeWorkScreens,
   packRecord,
   photoIdsInUse,
@@ -303,6 +304,7 @@ export async function pull(onProgress?: (msg: string) => void): Promise<number> 
         }
         value = mergeWorkScreens(localWork, value);
       }
+      if (k === WORK) value = keepBigPhotos(value, workHere);
       store.put(value, k);
       meta.revs[k] = revs[k];
       meta.sigs[k] = fingerprint(json);

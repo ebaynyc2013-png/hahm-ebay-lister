@@ -33,16 +33,33 @@ export function photosToFetch(
 }
 
 /**
- * Lost photos that turned up go back onto their item, in their place, while
- * the item has room (its photo limit).
+ * May this lost photo go back onto its item? A big copy always may. A small
+ * copy (360 px, not enough for eBay) only while the item has no big photo:
+ * once she has added her originals, a small copy never comes back among them
+ * and never holds up the posting (Olya, 23 Dec 2026).
  */
-export function putBackFound(groups: ItemGroup[], found: Set<string>, limit: number): ItemGroup[] {
+export function mayGoBack(id: string, onItem: string[], small: Set<string>, big: Set<string>): boolean {
+  return !small.has(id) || !onItem.some((x) => big.has(x));
+}
+
+/**
+ * Lost photos that turned up go back onto their item, in their place, while
+ * the item has room (its photo limit). `small` are the found photos that are
+ * only small copies, `big` the photos with a big copy (see mayGoBack).
+ */
+export function putBackFound(
+  groups: ItemGroup[],
+  found: Set<string>,
+  limit: number,
+  small: Set<string> = new Set(),
+  big: Set<string> = new Set(),
+): ItemGroup[] {
   let changed = false;
   const out = groups.map((g) => {
     const lost = g.lostPhotoIds ?? [];
     if (!lost.some((id) => found.has(id))) return g;
     const back = lost
-      .filter((id) => found.has(id) && !g.photoIds.includes(id))
+      .filter((id) => found.has(id) && !g.photoIds.includes(id) && mayGoBack(id, g.photoIds, small, big))
       .slice(0, Math.max(0, limit - g.photoIds.length));
     if (!back.length) return g;
     changed = true;
@@ -92,3 +109,18 @@ export function cardPhotoIds(cardJson: string | null | undefined): string[] {
   }
 }
 
+// Drafts whose photos sit in this browser's History (Olya, 23 Dec 2026).
+//
+// The Lancome palette draft showed "Photos · 0", though all 7 of its photos
+// were kept on this computer, in History, as small copies. The lister looked
+// for a draft's missing photos only in the cloud, never in this browser's own
+// History. Now it looks here first. Only photos a draft names are taken from
+// History — never the loose ones of Needs review, which may belong to a card
+// already on eBay. A small copy is enough to see the item; posting and
+// Re-analyze still ask the cloud for the big copy.
+
+/** The photos the drafts on the work screen name but this screen has no picture for. */
+export function draftPhotosToFind(haveIds: Iterable<string>, groups: ItemGroup[]): string[] {
+  const have = new Set(haveIds);
+  return namedPhotoIds(groups, []).filter((id) => !have.has(id));
+}
