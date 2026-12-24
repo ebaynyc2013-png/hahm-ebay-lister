@@ -195,6 +195,16 @@ async function blobToBase64(b: Blob): Promise<string> {
   return btoa(bin);
 }
 
+/** Which of these photos the cloud really holds. */
+async function heldByCloud(ids: string[]): Promise<Set<string>> {
+  const have = new Set<string>();
+  for (let i = 0; i < ids.length; i += 400) {
+    const got = (await call({ action: "photos", ids: ids.slice(i, i + 400) })) as { have?: string[] };
+    got.have?.forEach((id) => have.add(id));
+  }
+  return have;
+}
+
 class PhotoGone extends Error {}
 // Photos the cloud does not have: not asked for again for ten minutes.
 const goneAt = new Map<string, number>();
@@ -313,7 +323,9 @@ export async function pull(onProgress?: (msg: string) => void): Promise<number> 
   const refIds = new Set<string>();
   for (const k of updates) if (values[k]) refsIn(values[k]!).forEach((id) => refIds.add(id));
   const have = await localPhotos([...refIds]);
-  const missing = [...refIds].filter((id) => !have.has(id) && !isGone(id));
+  const absent = [...refIds].filter((id) => !have.has(id));
+  const held = absent.length ? await heldByCloud(absent) : new Set<string>();
+  const missing = absent.filter((id) => held.has(id));
   const arrived: string[] = [];
   const unread = new Set<string>();
   let n = 0;
@@ -597,6 +609,43 @@ export async function push(onProgress?: (msg: string) => void, pulledFirst = fal
   return sent;
 }
 
+/**
+ * Pictures this browser has and the cloud lost (Olya, 23 Dec 2026): this
+ * browser had noted them as sent, so it never sent them again, and the other
+ * browsers showed the item without them. They are sent once more, and the
+ * records that name them are saved again, so the others fetch them. Photos
+ * she erased are not sent.
+ */
+async function sendLostPhotos(): Promise<void> {
+  const meta = await readMeta();
+  const work = (await readKey(WORK)) as { photos?: Photo[]; erasedPhotoIds?: string[] } | undefined;
+  const erased = new Set([...(work?.erasedPhotoIds ?? []), ...Object.keys(readErase())]);
+  const FULL = "history:photo:full:";
+  const inWork = new Map((work?.photos ?? []).filter((p) => p?.data && !erased.has(p.id)).map((p) => [p.id, p]));
+  const inHistory = (await allKeys())
+    .filter((k) => k.startsWith(FULL))
+    .map((k) => k.slice(FULL.length))
+    .filter((id) => !erased.has(id));
+  const ids = [...new Set([...inWork.keys(), ...inHistory])].filter((id) => meta.photos[id]);
+  if (!ids.length) return;
+  const held = await heldByCloud(ids);
+  const lost = ids.filter((id) => !held.has(id));
+  if (!lost.length) return;
+  note(`cloud lost photos=${lost.length}`);
+  const again: string[] = [];
+  for (const id of lost) {
+    const p = inWork.get(id) ?? ((await readKey(FULL + id)) as Photo | undefined);
+    if (!p?.data) continue;
+    await uploadPhoto(p);
+    if (inHistory.includes(id)) again.push(FULL + id);
+    if (inWork.has(id)) again.push(WORK);
+  }
+  const now = await readMeta();
+  for (const k of new Set(again)) delete now.sigs[k];
+  await writeMeta(now);
+  new Set(again).forEach((k) => markDirty(k));
+}
+
 /** Ask the photo store to drop photos no record uses — at most once a day. */
 async function cleanUpPhotos(): Promise<void> {
   const meta = await readMeta();
@@ -639,8 +688,14 @@ async function cleanUpPhotos(): Promise<void> {
 export async function photosFromCloud(ids: string[]): Promise<Photo[]> {
   if (!ids.length || state.phase === "off" || state.phase === "needsCode") return [];
   const got: Photo[] = [];
-  for (const id of ids) {
-    if (isGone(id)) continue; // asked a moment ago: the cloud does not have it
+  const ask = ids.filter((id) => !isGone(id)); // not twice in a row for what is not there
+  if (!ask.length) return got;
+  const held = await heldByCloud(ask).catch(() => new Set(ask));
+  for (const id of ask) {
+    if (!held.has(id)) {
+      goneAt.set(id, Date.now());
+      continue;
+    }
     try {
       got.push(await downloadPhoto({ __photo: 1, id, mediaType: "image/jpeg" }));
     } catch {
@@ -751,6 +806,11 @@ function run(withPull = false): Promise<void> {
         }
         set({ phase: "pushing", message: "Saving to the cloud…" });
         await push((m) => set({ message: m }));
+        // Pictures the cloud lost and this browser still has: sent once more.
+        if (pulling) {
+          await sendLostPhotos().catch(() => {});
+          if (dirtyKeys().length) await push((m) => set({ message: m }));
+        }
         // After the records no longer name them: erase photos the seller erased.
         await erasePending().catch(() => {});
         // Only right after a pull: this browser then knows every photo in use.

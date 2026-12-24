@@ -5,7 +5,7 @@ import { NextRequest } from "next/server";
 import { setRedisForTests, K } from "@/lib/cloud/redis";
 import * as recordsRoute from "@/app/api/cloud/records/route";
 import * as photoRoute from "@/app/api/cloud/photo/route";
-import { baseOf, laterGroup, mergeSince, workMark } from "@/lib/work-merge";
+import { baseOf, laterGroup, mergeSince, withoutErasedItems, workMark } from "@/lib/work-merge";
 
 // Olya, 23 Dec 2026: Chrome and Edge must show the same, and nothing may get
 // lost or come back. Two whole browsers, each with its own storage, through
@@ -362,6 +362,88 @@ describe("photos", () => {
     await push(edge);
     await sync(chrome);
     expect((await work(chrome)).photos).toHaveLength(1);
+  });
+});
+
+describe("Edge showed 16 photos more than Chrome (23 Dec 2026, 10:43 PM)", () => {
+  const ids = Array.from({ length: 16 }, (_, i) => `photo-compact-${i}`);
+  const ghost = { id: "ghost", sku: "s", name: "gold compact", photoIds: ids, status: "error" };
+  const seventeen = Array.from({ length: 17 }, (_, i) => photo(`photo-loose-${i}`));
+  const loose = async (b: any) => {
+    const w = await work(b);
+    const written = new Set(w.groups.filter((g: any) => g.listing).flatMap((g: any) => g.photoIds));
+    return w.photos.filter((p: any) => !written.has(p.id)).length;
+  };
+
+  it("photos she erased leave every browser, with the unwritten item an old browser brought back", async () => {
+    const chrome = await browser();
+    await pull(chrome);
+    await save(chrome, screen([item("draft")], { photos: [photo("photo-draft"), ...seventeen], erasedPhotoIds: ids }));
+    await push(chrome);
+    // Edge as it was: the item, its pictures, and a note that the cloud has them.
+    const edge = await browser();
+    await sync(edge);
+    const all = screen([item("draft"), ghost], { photos: [photo("photo-draft"), ...seventeen, ...ids.map(photo)], erasedPhotoIds: ids });
+    for (const b of [edge, chrome]) {
+      use(b);
+      const db = await b.drafts.openRawDb();
+      const mine = b === edge ? all : { ...all, photos: all.photos.slice(0, 18) };
+      await new Promise<void>((ok) => {
+        const tx = db.transaction("workspace", "readwrite");
+        tx.objectStore("workspace").put(mine, "current");
+        tx.oncomplete = () => ok();
+      });
+      db.close();
+    }
+    const c = JSON.parse(h.get(K.rec)!.get("current")!);
+    h.get(K.rec)!.set("current", JSON.stringify({ ...c, groups: [...c.groups, ghost], erasedPhotoIds: ids }));
+
+    await open(edge);
+    await sync(edge);
+    await open(chrome);
+    await sync(chrome);
+    await sync(edge);
+    for (const b of [edge, chrome]) {
+      expect(await loose(b)).toBe(17);
+      expect((await work(b)).groups.map((g: any) => g.id)).toEqual(["draft"]);
+      expect((await work(b)).photos.some((p: any) => p.id === "photo-draft")).toBe(true);
+    }
+    expect(cloudWork().groups.map((g: any) => g.id)).toEqual(["draft"]);
+  });
+
+  it("photos she did not erase, that the cloud lost, come back to every browser from the one that has them", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval"] });
+    const edge = await browser();
+    await pull(edge);
+    await save(edge, screen([item("draft"), ghost], { photos: [photo("photo-draft"), ...ids.map(photo)] }));
+    await push(edge);
+    // The cloud lost them; a new Chrome gets the item without pictures.
+    for (const id of ids) {
+      blobs.delete(`olya/p/${id}.jpg`);
+      h.get(K.photos)!.delete(id);
+    }
+    const chrome = await browser();
+    photoAsks = [];
+    await sync(chrome);
+    expect((await work(chrome)).photos).toHaveLength(1);
+    expect(photoAsks).toEqual(["photo-draft"]); // it does not ask for what is not there
+    // Edge opens: it still has them.
+    use(edge);
+    (globalThis as any).document = { hidden: false, addEventListener: () => {} };
+    await edge.sync.startCloudSync();
+    await vi.waitFor(() => expect(edge.sync.syncStateNow().phase).toBe("idle"));
+    expect(ids.every((id) => blobs.has(`olya/p/${id}.jpg`))).toBe(true);
+    await sync(chrome);
+    expect((await work(chrome)).photos.map((p: any) => p.id).sort()).toEqual(["photo-draft", ...ids].sort());
+    vi.useRealTimers();
+    delete (globalThis as any).document;
+  });
+
+  it("a written draft and an item being written keep their photos", () => {
+    const w = screen([item("a"), { ...ghost, id: "busy" }], { erasedPhotoIds: ["photo-a", ...ids] });
+    expect(withoutErasedItems(w, new Set(["busy"])).groups).toHaveLength(2);
+    const some = withoutErasedItems(screen([{ ...ghost, photoIds: [...ids, "photo-new"] }], { erasedPhotoIds: ids }));
+    expect(some.groups[0].photoIds).toEqual(["photo-new"]);
   });
 });
 

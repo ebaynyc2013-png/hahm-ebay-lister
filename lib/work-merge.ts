@@ -89,6 +89,44 @@ const flagOf = (p: unknown): string => {
   return f === undefined ? "" : String(f);
 };
 
+/**
+ * Photos she erased forever (×, then Yes) stay erased (Olya, 23 Dec 2026: Edge
+ * showed 16 photos of a compact that Chrome no longer had). She had erased
+ * them one by one; an old browser then brought back the unwritten item they
+ * once belonged to. An unwritten item now lets go of erased photos, and one
+ * that has none left goes too. A written draft never loses a photo this way,
+ * nor does an item being written right now (`keep`).
+ */
+export function withoutErasedItems<T>(work: T, keep: ReadonlySet<string> = new Set()): T {
+  if (!isWorkScreen(work)) return work;
+  const erased = new Set((work.erasedPhotoIds as string[] | undefined) ?? []);
+  if (!erased.size) return work;
+  let changed = false;
+  const groups: ItemGroup[] = [];
+  for (const g of work.groups) {
+    if (g.listing || keep.has(g.id) || !g.photoIds.some((id) => erased.has(id))) {
+      groups.push(g);
+      continue;
+    }
+    changed = true;
+    const left = (ids: string[]) => ids.filter((id) => !erased.has(id));
+    const photoIds = left(g.photoIds);
+    if (!photoIds.length) continue;
+    groups.push({
+      ...g,
+      photoIds,
+      ...(g.analysisPhotoIds ? { analysisPhotoIds: left(g.analysisPhotoIds) } : {}),
+    });
+  }
+  const used = new Set(groups.flatMap((g) => [...g.photoIds, ...(g.lostPhotoIds ?? [])]));
+  const stays = (id: string) => !erased.has(id) || used.has(id);
+  const photos = work.photos.filter((p) => stays(idOf(p)));
+  const orphanIds = (work.orphanIds ?? []).filter(stays);
+  if (!changed && photos.length === work.photos.length && orphanIds.length === (work.orphanIds ?? []).length)
+    return work;
+  return { ...work, groups, photos, orphanIds };
+}
+
 /** The last screen this browser and the cloud both had, in short. */
 export interface WorkBase {
   groups: Record<string, string>;
@@ -236,7 +274,7 @@ export function mergeSince(
   }
 
   const [older, newer] = localLater ? [remote, local] : [local, remote];
-  return {
+  const merged = {
     ...older,
     ...newer,
     photos,
@@ -250,6 +288,7 @@ export function mergeSince(
     step: local.groups.length || local.photos.length ? local.step : remote.step,
     updatedAt: Math.max(local.updatedAt ?? 0, remote.updatedAt ?? 0),
   };
+  return withoutErasedItems(merged, keep);
 }
 
 /** Does `merged` say anything the cloud's copy does not? Then it has to be sent. */
