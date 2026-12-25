@@ -113,11 +113,11 @@ describe("the seller picks the brand", () => {
     expect(listing.title).toBe("Vintage 90s Monet Gold Pendant Necklace");
   });
 
-  it("leaves a full title alone and says so", () => {
+  it("makes room in a full title (24 Dec 2026; before, it was left without the brand)", () => {
     const long = "Gold Brown Twisted Cord Hammered Open Diamond Pendant Necklace Statement Boho";
     const { listing, titleUpdated } = applyChosenBrand({ ...base, title: long }, "Premier Designs");
-    expect(titleUpdated).toBe(false);
-    expect(listing.title).toBe(long);
+    expect(titleUpdated).toBe(true);
+    expect(listing.title).toBe("Premier Designs Gold Brown Twisted Cord Hammered Open Diamond Pendant Necklace");
     expect(listing.brand).toBe("Premier Designs");
   });
 
