@@ -15,6 +15,7 @@
 
 import { hasHashtagLine, syncHashtagLine } from "./description-format";
 import { STYLE_PHRASES } from "./style-phrases";
+import { NEW_SIZE } from "./typed-sizes";
 import type { AspectMeta } from "./ebay/taxonomy";
 import type { ListingDoubt, ListingResult, StatementInfo } from "./types";
 
@@ -185,7 +186,9 @@ export function statementDoubt(l: ListingResult): ListingDoubt | null {
   if (!unsure && !words.length && !phrase) return null;
   const parts = [
     unsure
-      ? "It may be a statement piece, but nothing measures it."
+      ? (l.statement?.measure ?? "").startsWith(NEW_SIZE)
+        ? "You changed its size, so please check."
+        : "It may be a statement piece, but nothing measures it."
       : "No measurement shows it is a statement piece.",
   ];
   if (words.length) parts.push(`The listing says ${words.map((w) => `"${w}"`).join(", ")}.`);

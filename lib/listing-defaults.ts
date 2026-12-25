@@ -1,6 +1,7 @@
 import type { ListingResult } from "./types";
 import type { AspectMeta } from "./ebay/taxonomy";
 import { matchAllowed } from "./ebay/aspects";
+import { typedDimensions } from "./typed-sizes";
 
 // Seller-requested defaults, not facts inferred from the photos. Apply only
 // to empty fields while preparing the draft, never during publication.
@@ -357,7 +358,12 @@ const DIM_LETTER: Record<string, RegExp> = {
 
 export function measuredDimensions(text: string): Partial<Record<"H" | "W" | "D", number>> {
   const out: Partial<Record<"H" | "W" | "D", number>> = {};
-  const t = String(text ?? "");
+  // Her "5.5 H x 4.0 W cm" is no 5.5 inches (24 Dec 2026): typedDimensions
+  // reads centimetres, this only inches.
+  const t = String(text ?? "").replace(
+    /\d+(?:\.\d+)?\s*[HWD]?(?:\s*x\s*\d+(?:\.\d+)?\s*[HWD]?)*\s*(?:cm|mm)\b(?:\s*[HWD]\b)?/gi,
+    " ",
+  );
   for (const m of t.matchAll(/(\d+(?:\.\d+)?)\s*(?:"|”|''|in\b\.?|inch(?:es)?)?\s*([HWD])\b(?![a-z])/g)) {
     const k = m[2] as "H" | "W" | "D";
     if (out[k] === undefined) out[k] = Number(m[1]);
@@ -375,7 +381,10 @@ export function applyMeasuredDimensions(
   meta: { name: string; values: string[] }[],
   listing: Pick<ListingResult, "description" | "seller_notes">,
 ): boolean {
-  const dims = measuredDimensions(`${listing.seller_notes ?? ""}\n${listing.description ?? ""}`);
+  const dims = {
+    ...measuredDimensions(`${listing.seller_notes ?? ""}\n${listing.description ?? ""}`),
+    ...typedDimensions(listing.seller_notes),
+  };
   let changed = false;
   for (const [k, re] of Object.entries(DIM_LETTER) as ["H" | "W" | "D", RegExp][]) {
     const n = dims[k];

@@ -8,6 +8,7 @@
 //
 // Client-safe: no server imports.
 
+import { sayFor, typedSizes } from "./typed-sizes";
 import type { ListingResult } from "./types";
 
 export interface LookupLink {
@@ -206,7 +207,7 @@ export function checkLookup(raw: Partial<ProductLookup> | null | undefined, bran
  * 2026). The official colour name goes in the description only; the store
  * and the price are never written into the listing.
  */
-export function lookupFacts(r: ProductLookup): string {
+export function lookupFacts(r: ProductLookup, sellerNotes = ""): string {
   if (r.status !== "found" || !r.source) return "";
   const lines = [
     `${PAGE_FACTS_LEAD} (${r.source.site}). They are the most reliable source — they win over the tag, the measurements and the seller's notes. Use each one where it belongs: the title, the description and the item specifics.`,
@@ -220,6 +221,9 @@ export function lookupFacts(r: ProductLookup): string {
     r.material && `Material and composition: ${r.material}`,
     r.dimensions &&
       `Measurements: ${r.dimensions} — write them in the listing's own measurement format (inches with the mark ", rounded to the nearest quarter, height first, centimetres in brackets; under 1 inch two decimals and the page's own millimetres: 8 mm → 0.31\" (8 mm); jewellery: one line named for the part measured, no letters H/W/D, height x width x depth, the unit after every number: "Ring top: Approximately 0.12\" x 0.31\" x 0.08\" (3 mm x 8 mm x 2 mm)")`,
+    // Her own size wins over the page's (Olya, 24 Dec 2026).
+    typedSizes(sellerNotes).length > 0 &&
+      `The seller typed this item's size herself: "${sayFor(typedSizes(sellerNotes))}". Her size wins over this page's: leave the measurements she gave exactly as the listing has them.`,
     r.country && `Country of manufacture: ${r.country}`,
     ...(r.other_facts ?? []).map((f) => `Also: ${f}`),
     // A plain colour ("Silver") is no name of the maker's own: "Color:

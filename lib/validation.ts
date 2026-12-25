@@ -36,6 +36,7 @@ title: z.string().trim().min(1).max(80),
   condition: z.enum(CONDITIONS).optional(),
   condition_notes: z.string().max(3000).optional(),
   seller_notes: z.string().max(2000).optional(),
+  notes_sizes: z.string().max(300).optional(),
   web_facts: z.string().max(3000).optional(),
   // Every doubt the writer has is shown to the seller (21 Nov 2026: "show all
   // the questions") — a doubt dropped is a guess that goes out unasked. The

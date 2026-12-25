@@ -17,6 +17,7 @@ import { withoutStudForClips } from "./clip-earrings";
 import { withPieceName } from "./jewelry-title";
 import type { AspectMeta } from "./ebay/taxonomy";
 import type { ListingResult } from "./types";
+import { putSizes, sizesKey, sizesStand, typedSizes } from "./typed-sizes";
 import type { SellerRule } from "./learn-diff";
 import { sellerRulesText } from "./learn";
 
@@ -49,7 +50,7 @@ Change ONLY what her new facts touch, everywhere they appear: the title, the des
 
 The rules the listing follows (keep them):
 - Title: at most 80 characters, plain words, no punctuation tricks.
-- Description: the first line is the title, word for word. Then labeled sections, one blank line between them, at most 920 characters in all; a last line of hashtags (#word #word …), if the listing has one, is the program's — leave it out of what you return, it goes back on by itself. The measurements stand right after the Condition line, one per line, no heading, no bullets: "Length: Approximately 1.5\" (3.8 cm)"; three sides, height first: "Measurements: Approximately 13.5\"H x 16.5\"W x 6.25\"D (34.3 H x 41.9 W x 15.9 D cm)"; two sides without a known height: "Measurements: Approximately 2.75\" x 2\" (7 x 5.1 cm)". The inch mark " right after each number, inches rounded to the nearest quarter, centimetres to one decimal in brackets. Under 1 inch the inches keep two decimals and the millimetres come from the source, never from rounded inches: "Ring top: Approximately 0.31\" (8 mm)". Jewellery with two or three sides: one line named for what is measured, no letters H/W/D, height x width x depth, the unit after every number: "Ring top: Approximately 0.12\" x 0.31\" x 0.08\" (3 mm x 8 mm x 2 mm)". The letter x, never ×.
+- Description: the first line is the title, word for word. Then labeled sections, one blank line between them, at most 920 characters in all; a last line of hashtags (#word #word …), if the listing has one, is the program's — leave it out of what you return, it goes back on by itself. The measurements stand right after the Condition line, one per line, no heading, no bullets: "Length: Approximately 1.5\" (3.8 cm)"; three sides, height first: "Measurements: Approximately 13.5\"H x 16.5\"W x 6.25\"D (34.3 H x 41.9 W x 15.9 D cm)"; two sides without a known height: "Measurements: Approximately 2.75\" x 2\" (7 x 5.1 cm)". The inch mark " right after each number, inches rounded to the nearest quarter, centimetres to one decimal in brackets. Her own numbers stay exactly as she typed them, the other unit is worked out from them: "5.5 x 4.0 cm" is 2.25\" x 1.5\" (5.5 cm x 4.0 cm), never 5.7 x 3.8. Under 1 inch the inches keep two decimals and the millimetres come from the source, never from rounded inches: "Ring top: Approximately 0.31\" (8 mm)". Jewellery with two or three sides: one line named for what is measured, no letters H/W/D, height x width x depth, the unit after every number: "Ring top: Approximately 0.12\" x 0.31\" x 0.08\" (3 mm x 8 mm x 2 mm)". The letter x, never ×.
 - Description sections, always in this order (the seller, 16 Nov 2026): the opening sentence, Brand, Condition, the measurements, Size, Color, Material, Stones, Hallmarks (jewellery) or Model (electronics), Details (one paragraph — the closure, fit, chain and bail are in it), Style, then a true closing line. No Occasion, Design, Closure or Type section. Style is the piece's own name (without the brand); the collection only when it has no name of its own. Condition: the exact condition first, then exactly three more sentences (up to five for heavy damage); it assumes everything works unless her facts say otherwise. The maker's colour name: "Color: Pink. The maker calls it Pinkerton."
 - Condition notes: one line — the grade and a colon, then the points with "• ": "Excellent pre-owned condition: • A • B • C".
 - Item specifics: short values; a measurement is the number and "in" only ("1.5 in"), no "Approximately". When an item is made of two metals, Metal and Base Metal take the one there is most of; the other is named in the title and the description.
@@ -201,6 +202,34 @@ export function applyRevision(
       patch.description = synced;
       if (!changed.includes("Description")) changed.push("Description");
     } else delete patch.description;
+  }
+  // Her size is the size (Olya, 24 Dec 2026): the one in her new facts; or,
+  // when these facts give none or come from a store's page, the one from her
+  // Notes that already stood in the description.
+  const typed = pageFacts ? [] : typedSizes(facts);
+  const noted = typedSizes(l.seller_notes);
+  const hers = typed.length ? typed : noted.length && sizesStand(l, noted) ? noted : [];
+  if (hers.length) {
+    const r = putSizes({ ...l, ...patch }, hers);
+    Object.assign(patch, r.patch);
+    if (typed.length && r.put.length) patch.notes_sizes = sizesKey(typed);
+    if (r.patch.statement) changed.push("Statement: please check");
+    const say = (key: "title" | "description", line: string) => {
+      if (patch[key] === l[key]) delete patch[key];
+      const at = changed.indexOf(line);
+      if (patch[key] === undefined && at >= 0) changed.splice(at, 1);
+      else if (patch[key] !== undefined && at < 0) changed.push(line);
+    };
+    say("title", "Title");
+    say("description", "Description");
+    for (const [k, v] of Object.entries(r.patch.item_specifics ?? {})) {
+      const line = changed.findIndex((c) => c.startsWith(`${k}: `));
+      const now = `${k}: ${l.item_specifics?.[k] ? `${l.item_specifics[k]} → ` : ""}${v}`;
+      if (l.item_specifics?.[k] === v) {
+        if (line >= 0) changed.splice(line, 1);
+      } else if (line >= 0) changed[line] = now;
+      else changed.push(now);
+    }
   }
   return { patch, changed };
 }

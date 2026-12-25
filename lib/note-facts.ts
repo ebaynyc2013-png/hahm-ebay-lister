@@ -11,6 +11,7 @@
 // from eBay's own closed list (Straight) must appear in the title or text.
 
 import { choosableFromPhoto, type AspectShape } from "./photo-facts";
+import { holdsInches } from "./typed-sizes";
 
 interface Text {
   title?: string;
@@ -109,6 +110,8 @@ export function notesSupport(
   return value.split(" | ").every((v) => {
     if (words(quote).includes(words(v))) return true;
     const num = v.match(/^\s*(\d+(?:\.\d+)?)\s*(?:in|inch|inches|cm|mm|g|oz)?\s*$/i);
+    // "5.5 cm" in her notes, "2.25 in" in the field: the same size (24 Dec 2026).
+    if (/\d\s*in/i.test(v) && holdsInches(quote, Number(num?.[1]))) return true;
     return num ? words(quote).includes(` ${num[1]} `) || quote.includes(num[1]) : false;
   });
 }

@@ -187,6 +187,10 @@ const categoryPath =
           let fill = "not run — photo analysis was switched off for this run";
           let fillReport: Awaited<ReturnType<typeof fillRecommendedAspects>> | null = null;
           if (body.enrich === true) {
+            // The height, width and depth she typed go in before the photos
+            // are read: her size wins over the ruler (Olya, 24 Dec 2026).
+            if (listing.seller_notes)
+              applyMeasuredDimensions(aspects, meta, { seller_notes: listing.seller_notes, description: "" });
             fillReport = await fillRecommendedAspects(
               listing,
               aspects,
