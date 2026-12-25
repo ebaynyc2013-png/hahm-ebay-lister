@@ -12,7 +12,7 @@
 // functions, no browser storage, so they can be tested on their own.
 
 import { isFullPhoto, isPhotoRef, isWorkScreen, type PhotoRef } from "./cloud-records";
-import { mergeErased } from "./erase-card";
+import { itemsWithoutErased, mergeErased } from "./erase-card";
 import { snapshotVersion } from "./previous-version";
 import type { ItemGroup } from "./types";
 
@@ -101,28 +101,12 @@ export function withoutErasedItems<T>(work: T, keep: ReadonlySet<string> = new S
   if (!isWorkScreen(work)) return work;
   const erased = new Set((work.erasedPhotoIds as string[] | undefined) ?? []);
   if (!erased.size) return work;
-  let changed = false;
-  const groups: ItemGroup[] = [];
-  for (const g of work.groups) {
-    if (g.listing || keep.has(g.id) || !g.photoIds.some((id) => erased.has(id))) {
-      groups.push(g);
-      continue;
-    }
-    changed = true;
-    const left = (ids: string[]) => ids.filter((id) => !erased.has(id));
-    const photoIds = left(g.photoIds);
-    if (!photoIds.length) continue;
-    groups.push({
-      ...g,
-      photoIds,
-      ...(g.analysisPhotoIds ? { analysisPhotoIds: left(g.analysisPhotoIds) } : {}),
-    });
-  }
+  const groups = itemsWithoutErased(work.groups, erased, keep);
   const used = new Set(groups.flatMap((g) => [...g.photoIds, ...(g.lostPhotoIds ?? [])]));
   const stays = (id: string) => !erased.has(id) || used.has(id);
   const photos = work.photos.filter((p) => stays(idOf(p)));
   const orphanIds = (work.orphanIds ?? []).filter(stays);
-  if (!changed && photos.length === work.photos.length && orphanIds.length === (work.orphanIds ?? []).length)
+  if (groups === work.groups && photos.length === work.photos.length && orphanIds.length === (work.orphanIds ?? []).length)
     return work;
   return { ...work, groups, photos, orphanIds };
 }
