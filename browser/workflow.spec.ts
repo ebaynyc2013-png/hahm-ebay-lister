@@ -913,6 +913,29 @@ test("× on a loose photo: cancel keeps it, one erases one, all erases the rest"
   await expect(page.locator(".thumb")).toHaveCount(0);
 });
 
+// Olya, 24 Dec 2026: the × did nothing on photos sorted into items with no text yet.
+test("× on a sorted, not written photo erases that one only; it stays erased", async ({ page }) => {
+  await setup(page);
+  await page.locator("input[type=file]").setInputFiles(
+    ["a", "b", "c"].map((n) => ({ name: `${n}.png`, mimeType: "image/png", buffer: png })),
+  );
+  await expect(page.locator(".thumb")).toHaveCount(3);
+  await page.getByRole("button", { name: "These photos are one item" }).click();
+  await page.getByRole("button", { name: "← Back to photos" }).click();
+  await expect(page.locator(".thumb")).toHaveCount(3);
+
+  await page.getByRole("button", { name: "Стереть фото навсегда" }).first().click();
+  const win = page.getByRole("dialog", { name: "Стереть фото навсегда?" });
+  // No "all" here: a sorted batch never goes at once.
+  await expect(win.getByRole("button")).toHaveText(["Стереть это фото", "Отмена"]);
+  await win.getByRole("button", { name: "Стереть это фото" }).click();
+  await expect(page.locator(".thumb")).toHaveCount(2);
+
+  await expect(page.getByText("Saved on this device")).toBeVisible();
+  await page.reload();
+  await expect(page.locator(".thumb")).toHaveCount(2);
+});
+
 test("× on a draft's photo: one or all leave the draft and go back to the first page; other loose photos stay", async ({
   page,
 }) => {

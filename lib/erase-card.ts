@@ -61,20 +61,85 @@ export function withoutErased<P extends { id: string }>(
  */
 export const canErase = (card: { published?: boolean }): boolean => card.published === true;
 
+/** What says whether an item still has to keep its photos. */
+type ItemState = Pick<
+  ItemGroup,
+  "id" | "photoIds" | "lostPhotoIds" | "listing" | "previousVersion" | "status" | "queue" | "postStatus"
+>;
+
 /**
- * Whether one loose photo — on the first page or in Needs review — may be
- * erased forever with its × (Olya, 16 Dec 2026: "Нужен такой крестик на
- * фотографиях, который сотрет эти фотографии навсегда"). Never a photo that an
- * item on the work screen or a History card still uses: a draft never loses a
- * photo this way.
+ * An item that keeps every photo: it has a text (now, or an older one kept
+ * aside or on its History card), is being written or waits in the cheap queue,
+ * or has been posted. `busy`: items this page is working on right now.
+ */
+export function keepsPhotos(
+  g: Omit<ItemState, "photoIds" | "lostPhotoIds">,
+  cardIds: ReadonlySet<string> = new Set(),
+  busy: ReadonlySet<string> = new Set(),
+): boolean {
+  return Boolean(
+    g.listing ||
+      g.previousVersion ||
+      g.queue ||
+      g.status === "writing" ||
+      g.status === "queued" ||
+      (g.postStatus && g.postStatus !== "idle") ||
+      cardIds.has(g.id) ||
+      busy.has(g.id),
+  );
+}
+
+/**
+ * Whether the × may erase a photo forever — on the first page or in Needs
+ * review (Olya, 16 Dec 2026: "Нужен такой крестик на фотографиях, который
+ * сотрет эти фотографии навсегда"). A photo only sorted into an item, with
+ * nothing written yet, may go too (Olya, 24 Dec 2026: "Нажимаю, и фотография
+ * не стирается"). Never one a draft or a History card uses.
  */
 export function canErasePhoto(
   id: string,
-  groups: Pick<ItemGroup, "photoIds" | "lostPhotoIds">[],
+  groups: ItemState[],
   inHistory: ReadonlySet<string>,
+  cardIds?: ReadonlySet<string>,
+  busy?: ReadonlySet<string>,
 ): boolean {
   if (!id || inHistory.has(id)) return false;
-  return !groups.some((g) => g.photoIds.includes(id) || (g.lostPhotoIds ?? []).includes(id));
+  return !groups.some(
+    (g) =>
+      (g.lostPhotoIds ?? []).includes(id) || (g.photoIds.includes(id) && keepsPhotos(g, cardIds, busy)),
+  );
+}
+
+/** A photo no item holds: the only kind "all" in the × window erases, so a sorted batch never goes at once. */
+export const isLoosePhoto = (id: string, groups: Pick<ItemGroup, "photoIds">[]): boolean =>
+  !groups.some((g) => g.photoIds.includes(id));
+
+/**
+ * Items without the erased photos. An item left with none goes too, as it
+ * would when the lister opens again. One with a text, or in `keep`, loses
+ * nothing. The same list back when nothing changes.
+ */
+export function itemsWithoutErased<
+  T extends Pick<ItemGroup, "id" | "photoIds" | "listing" | "analysisPhotoIds">,
+>(groups: T[], erased: ReadonlySet<string>, keep: ReadonlySet<string> = new Set()): T[] {
+  let changed = false;
+  const out: T[] = [];
+  for (const g of groups) {
+    if (g.listing || keep.has(g.id) || !g.photoIds.some((id) => erased.has(id))) {
+      out.push(g);
+      continue;
+    }
+    changed = true;
+    const left = (ids: string[]) => ids.filter((id) => !erased.has(id));
+    const photoIds = left(g.photoIds);
+    if (!photoIds.length) continue;
+    out.push({
+      ...g,
+      photoIds,
+      ...(g.analysisPhotoIds ? { analysisPhotoIds: left(g.analysisPhotoIds) } : {}),
+    });
+  }
+  return changed ? out : groups;
 }
 
 /**

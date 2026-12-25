@@ -16,6 +16,8 @@ import { claimQueued, cloudCardPhotoIds, enterCodeForCloud, eraseFromCloud, note
 import {
   canErase,
   canErasePhoto,
+  isLoosePhoto,
+  itemsWithoutErased,
   draftPhotosToErase,
   mergeErased,
   photosToErase,
@@ -229,6 +231,7 @@ export default function Home() {
   const [askErasePhoto, setAskErasePhoto] = useState<string | null>(null);
   const [photoNote, setPhotoNote] = useState("");
   const historyIds = useMemo(() => historyPhotoIds(history), [history]);
+  const historyCardIds = useMemo(() => new Set(history.map((h) => h.id)), [history]);
   const [historyError, setHistoryError] = useState("");
   // The "Drafts" list under the big button (Olya, 24 Dec 2026). Not part of
   // the saved work: it only opens and closes on this page.
@@ -1002,18 +1005,26 @@ export default function Home() {
    * The × on a loose photo (first page, Needs review) erases it forever, or
    * all of them at once (23 Dec 2026): from this Chrome, from the work screen
    * and, after the next save, from the lister cloud, so they never come back
-   * (Olya, 16 Dec 2026). A photo a draft uses — on the work screen or in
+   * (Olya, 16 Dec 2026). A photo sorted into an item with no text yet leaves
+   * that item (24 Dec 2026). A photo a draft uses — on the work screen or in
    * History — is never erased this way.
    */
   const erasePhotosForever = (asked: string[]) => {
-    const ids = historyReady
-      ? asked.filter((id) => canErasePhoto(id, groupsRef.current, historyIds))
-      : [];
-    if (!ids.length) {
-      setPhotoNote("Это фото есть в черновике, поэтому крестик его не стирает.");
+    if (!historyReady) {
+      setPhotoNote("Not erased: your saved drafts are still loading. Try again in a moment.");
       return;
     }
-    const left = withoutErased(new Set(ids), photosRef.current, orphanIdsRef.current, groupsRef.current);
+    const ids = asked.filter((id) =>
+      canErasePhoto(id, groupsRef.current, historyIds, historyCardIds, inFlight.current),
+    );
+    if (!ids.length) {
+      setPhotoNote("Not erased: this photo's item is being written or already has a text.");
+      return;
+    }
+    const gone = new Set(ids);
+    const work = itemsWithoutErased(groupsRef.current, gone);
+    const left = withoutErased(gone, photosRef.current, orphanIdsRef.current, work);
+    setGroups(work);
     setPhotos(left.photos);
     setOrphanIds(left.orphanIds);
     setErasedPhotoIds((prev) => mergeErased(prev, ids));
@@ -2170,8 +2181,12 @@ export default function Home() {
     [photos, groups, historyIds],
   );
   // What "all" in the × window erases here: the photos no item or draft uses.
-  const erasableUpIds = useMemo(
-    () => upPhotos.map((p) => p.id).filter((id) => canErasePhoto(id, groups, historyIds)),
+  // A photo already sorted into an item goes only one at a time (24 Dec 2026).
+  const looseUpIds = useMemo(
+    () =>
+      upPhotos
+        .map((p) => p.id)
+        .filter((id) => isLoosePhoto(id, groups) && canErasePhoto(id, groups, historyIds)),
     [upPhotos, groups, historyIds],
   );
   const reviewOrphans = useMemo(() => reviewOrphanIds(orphanIds, historyIds), [orphanIds, historyIds]);
@@ -2379,7 +2394,7 @@ export default function Home() {
             {askErasePhoto && (
               <PhotoRemoveWindow
                 kind="erase"
-                count={erasableUpIds.length}
+                count={looseUpIds.includes(askErasePhoto) ? looseUpIds.length : 1}
                 onOne={() => {
                   const id = askErasePhoto;
                   setAskErasePhoto(null);
@@ -2387,7 +2402,7 @@ export default function Home() {
                 }}
                 onAll={() => {
                   setAskErasePhoto(null);
-                  erasePhotosForever(erasableUpIds);
+                  erasePhotosForever(looseUpIds);
                 }}
                 onCancel={() => setAskErasePhoto(null)}
               />
