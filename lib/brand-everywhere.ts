@@ -6,6 +6,7 @@
 // Client-safe: no server imports.
 
 import { fitByFormula, brandCase, symbolsAndMarkers } from "./title-formula";
+import { aestheticTail } from "./title-fit";
 import { descriptionWithTitle } from "./title-line";
 import type { ListingResult } from "./types";
 
@@ -80,6 +81,21 @@ const wordKey = (w: string) => w.toLowerCase().replace(/[^a-z0-9.-]/g, "");
 const PLAIN_KEEP =
   /^(?:sterling|silver|gold|tone|plated|filled|vermeil|platinum|brass|copper|size|us|eu|uk|it|xxs|xs|s|m|l|xl|xxl|small|medium|large|x-small|x-large|vintage|lot|set|of|and|damaged|for|parts|[\d.]+k?)$/;
 
+// Half of these says something untrue: a "Long Sleeve" tee is not a long tee,
+// "Gold Tone" is not gold. When the second word went, the first goes too.
+const PAIR = /(\S+)\s+(sleeves?|neck|breasted|waist|rise|leg|shoulder|toe|heel|hem|length|tone|plated|filled)(?=\s|$)/gi;
+
+function withoutHalfPairs(before: string, after: string, l: ListingResult): string {
+  let t = after;
+  for (const [pair, first] of before.matchAll(PAIR))
+    if (!pattern(pair, "iu").test(t)) t = t.replace(pattern(first, "iu"), " ").replace(/\s{2,}/g, " ").trim();
+  // Room left by the pair: her aesthetic comes back when it fits.
+  if (t !== after)
+    for (const tail of aestheticTail(before, l))
+      if (!names(t, tail) && t.length + tail.length <= LIMIT) t += tail;
+  return t;
+}
+
 /**
  * Room for the brand in a full title. Her own order first (title-formula): the
  * details, the aesthetic, the word "Size", the full size word. The brand, the
@@ -94,7 +110,7 @@ function fitWithBrand(title: string, l: ListingResult): string {
   const brand = brandForTitle(l.brand ?? "");
   const whole = (t: string) =>
     t.length <= LIMIT && (!brand || names(t, brand)) && (!item || !has(title, item) || has(t, item));
-  const byFormula = fitByFormula(title, l, LIMIT);
+  const byFormula = withoutHalfPairs(title, fitByFormula(title, l, LIMIT), l);
   if (item && has(title, item) && whole(byFormula)) return byFormula;
   const keep = new Set(
     `${l.item_type ?? ""} ${brand} ${l.brand ?? ""} ${l.material ?? ""} ${l.size ?? ""} ${l.color ?? ""}`
@@ -108,7 +124,7 @@ function fitWithBrand(title: string, l: ListingResult): string {
     const w = wordKey(words[i]);
     if (!keep.has(w) && !PLAIN_KEEP.test(w)) words.splice(i, 1);
   }
-  const shorter = words.join(" ");
+  const shorter = withoutHalfPairs(title, words.join(" "), l);
   if (whole(shorter)) return shorter;
   // No item word to hold on to: whole words from the end, as everywhere.
   if (!(item && has(title, item)) && whole(byFormula)) return byFormula;

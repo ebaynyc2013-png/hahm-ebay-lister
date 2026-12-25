@@ -174,6 +174,19 @@ describe("a full title", () => {
     expect(t.length).toBeLessThanOrEqual(80);
     expect(t).toMatch(/^Carolyn Pollack Blue Lapis .*Sterling Silver .*Pendant$/);
   });
+  it("never leaves half of a pair: a long-sleeve tee is not a long tee", () => {
+    const l: ListingResult = {
+      ...pendant,
+      title: "Sledge Black Gray Cotton Rhinestone Crown V Neck Long Sleeve T-Shirt Tee M Goth",
+      brand: "Sledge",
+      item_type: "T-Shirt",
+      category_path: "Clothing, Shoes & Accessories > Women > Women's Clothing > Tops",
+      aesthetics: ["Goth"],
+      size: "M",
+    };
+    const t = titleWithBrand(l, "Sledge", "Carolyn Pollack");
+    expect(t).toBe("Carolyn Pollack Black Gray Cotton Rhinestone Crown V Neck T-Shirt Tee M Goth");
+  });
   it("one she left over 80 herself is not cut", () => {
     const hers = `${TITLE} Rope Mosaic Large Boho Southwestern`;
     expect(titleWithBrand({ ...pendant, title: hers }, "", "Monet")).toBe(`Monet ${hers}`);
