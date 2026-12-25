@@ -421,7 +421,8 @@ function DraftBody({ group: g, photoById, accountKey, onGroupEdit, onEdit, onRen
     !g.preparation ||
     g.preparation.expiresAt < Date.now() ||
     (Boolean(l.category_id) && g.preparation.categoryId !== l.category_id);
-  // Every category this draft may be moved to: the writer's own choices, then
+  // Every category this draft may be moved to: eBay's for the title as it
+  // reads now (24 Dec 2026), then the writer's own choices, then
   // eBay's suggestions for the item (a draft with no choices could not be
   // moved at all — her Tumi case, 10 Dec 2026), then the one it sits in.
   const catOptions: { id: string; path: string; warning: string }[] = (() => {
@@ -432,6 +433,7 @@ function DraftBody({ group: g, photoById, accountKey, onGroupEdit, onEdit, onRen
       seen.add(id);
       out.push({ id, path: path || `Category ${id}`, warning });
     };
+    for (const o of g.categorySearch?.options ?? []) add(o.id, o.path);
     for (const o of d.choices?.options ?? []) add(o.id, o.path, o.warning);
     for (const sug of g.preparation?.suggestions ?? []) add(sug.id, sug.path || sug.name);
     if (l.category_id && !seen.has(l.category_id))

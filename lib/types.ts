@@ -247,6 +247,8 @@ export interface ItemGroup {
   analysisSpecifics?: Record<string, string>;
   analysisEvidence?: Record<string, number[]>;
   preparation?: PreparedCategory;
+  /** eBay's categories for the title as it reads now (24 Dec 2026; category-words.ts). */
+  categorySearch?: CategorySearch;
   preparationError?: string;
   usage?: AiUsage[];
   /** How long each step of the last writing took (Olya, 16 Dec 2026). */
@@ -312,6 +314,12 @@ export interface CategoryChoices {
   options: CategoryOption[];
   reason: string;
   confidence: "high" | "medium" | "low";
+}
+
+/** The words eBay's category list was last searched for, and what it gave. */
+export interface CategorySearch {
+  key: string;
+  options: CategoryOption[];
 }
 
 export interface PreparedCategory {

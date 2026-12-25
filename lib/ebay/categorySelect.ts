@@ -20,6 +20,8 @@ const CATEGORY_MODEL = "claude-sonnet-4-6";
 const MAX_CATEGORY_IMAGES = 24;
 const RESULTS_PER_QUERY = 6;
 const MAX_CANDIDATES = 8;
+// How many of eBay's categories for a corrected title join the menu.
+const MAX_FOR_WORDS = 5;
 const MAX_ASPECTS_SHOWN = 24;
 // A required aspect's whole word list is shown when it is this short — long
 // enough for Type, Department or Format, short of Brand or Size lists.
@@ -136,6 +138,12 @@ function rankSuggestions(
     .sort((a, b) => b.score - a.score)
     .slice(0, MAX_CANDIDATES)
     .map((entry) => entry.suggestion);
+}
+
+/** eBay's own categories for these words, best first: free, no AI (24 Dec 2026). */
+export async function categoriesForWords(queries: readonly string[]): Promise<CategorySuggestion[]> {
+  const sets = await Promise.all(queries.map((q) => suggestLeafCategories(q, RESULTS_PER_QUERY)));
+  return rankSuggestions(sets).slice(0, MAX_FOR_WORDS);
 }
 
 /**
