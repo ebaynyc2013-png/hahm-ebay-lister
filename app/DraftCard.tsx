@@ -14,6 +14,7 @@ import { descriptionWithTitle } from "@/lib/title-line";
 import { queuedSince } from "@/lib/write-queue";
 import { applyChosenBrand, brandNeedsConfirmation, photoNumberOfMark } from "@/lib/maker-marks";
 import { brandTyped, typingBrand, type BrandEdit } from "@/lib/brand-everywhere";
+import { fieldTyped, isSizeField, notesTyped, putFieldSize, typingSize, type SizeEdit } from "@/lib/typed-sizes";
 import { imageFromDataUrl, rememberBrandMark } from "@/lib/brand-memory";
 import { makerSigns } from "@/lib/brand-signs";
 import { DESCRIPTION_LIMIT } from "@/lib/description-format";
@@ -39,6 +40,8 @@ import { stepTimeLines } from "@/lib/step-times";
 const TITLE_LIMIT = 80;
 // She stopped typing the brand: long enough to look up a spelling mid-word.
 const BRAND_PAUSE_MS = 1500;
+// The Notes box among the places a size is typed; the others are eBay's field names.
+const NOTES_BOX = "\u0000notes";
 // Fields eBay calls free text but whose answer is one of eBay's own words.
 const PICK_FROM_LIST = new Set(["size", "garment care"]);
 
@@ -262,6 +265,48 @@ function DraftBody({ group: g, photoById, accountKey, onGroupEdit, onEdit, onRen
     brandPause.current = setTimeout(() => putBrandNow.current(), BRAND_PAUSE_MS);
     d.edit({ item_specifics: { ...d.specifics, Brand: brand } });
   };
+  // A size she types in Notes or in an eBay size field replaces the old one in
+  // the description by itself (Olya, 24 Dec 2026). When she leaves the box or
+  // stops typing, never letter by letter. Free, no AI.
+  const sizeEdits = useRef<Record<string, SizeEdit | null>>({});
+  const sizePause = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const putSize = () => {
+    clearTimeout(sizePause.current);
+    if (locked) return;
+    // One at a time: the next one is worked out from the listing this one made.
+    const next = () => {
+      if (Object.values(sizeEdits.current).some((x) => x?.typing)) sizePause.current = setTimeout(() => putSizeNow.current(), 50);
+    };
+    for (const [key, edit] of Object.entries(sizeEdits.current)) {
+      if (!edit?.typing) continue;
+      if (key === NOTES_BOX) {
+        // "Update with notes" is writing: it puts the size in itself.
+        if (updating) continue;
+        const r = notesTyped(edit, l, g.notes, g.preparation?.aspects);
+        sizeEdits.current[key] = r.edit;
+        if (r.say) setUpdateMsg({ text: r.say });
+        if (r.patch) {
+          onEdit(g.id, r.patch);
+          return next();
+        }
+      } else {
+        const r = fieldTyped(edit, l, key);
+        sizeEdits.current[key] = r.edit;
+        if (r.patch) {
+          onEdit(g.id, r.patch);
+          return next();
+        }
+      }
+    }
+  };
+  const putSizeNow = useRef(putSize);
+  putSizeNow.current = putSize;
+  useEffect(() => () => clearTimeout(sizePause.current), []);
+  const typeSize = (key: string, was = "") => {
+    sizeEdits.current[key] = typingSize(sizeEdits.current[key] ?? null, l, was);
+    clearTimeout(sizePause.current);
+    sizePause.current = setTimeout(() => putSizeNow.current(), BRAND_PAUSE_MS);
+  };
   // The lister doubts the brand: marks it could not settle, or a brand read
   // from a mark only. A brand from a label is plain — no box (11 Nov 2026).
   const brandDoubt =
@@ -302,6 +347,12 @@ function DraftBody({ group: g, photoById, accountKey, onGroupEdit, onEdit, onRen
     }
     d.edit({ item_specifics: { ...d.specifics, [name]: value } });
   };
+  // Picked from eBay's list: the description follows at once.
+  const pickSpecific = (name: string, value: string) => {
+    const patch = locked ? null : putFieldSize(l, name, d.specifics[name] ?? "", value);
+    if (!patch) return setSpecific(name, value);
+    d.edit({ item_specifics: { ...d.specifics, [name]: value }, ...patch });
+  };
 
   const field = (name: string, meta?: AspectMeta, groupKey = "opt") => {
     const value = d.specifics[name] ?? "";
@@ -319,7 +370,7 @@ function DraftBody({ group: g, photoById, accountKey, onGroupEdit, onEdit, onRen
           {meta?.required ? " *" : ""}
         </label>
         {picker ? (
-          <select id={`${a(`aspect:${name}`)}-in`} value={value} onChange={(e) => setSpecific(name, e.target.value)}>
+          <select id={`${a(`aspect:${name}`)}-in`} value={value} onChange={(e) => pickSpecific(name, e.target.value)}>
             <option value="">{meta?.required ? "Required — choose" : "—"}</option>
             {value && !meta!.values.includes(value) && <option value={value}>{value} — not on eBay&apos;s list</option>}
             {meta!.values.map((v) => (
@@ -331,7 +382,14 @@ function DraftBody({ group: g, photoById, accountKey, onGroupEdit, onEdit, onRen
             id={`${a(`aspect:${name}`)}-in`}
             value={value}
             placeholder={meta?.required ? "Required — not filled" : meta?.cardinality === "MULTI" ? "— (several: use |)" : "—"}
-            onChange={(e) => setSpecific(name, e.target.value)}
+            onChange={(e) => {
+              if (isSizeField(name)) typeSize(name, value);
+              setSpecific(name, e.target.value);
+            }}
+            onBlur={putSize}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") putSize();
+            }}
           />
         )}
         {vintageHint && (
@@ -690,7 +748,11 @@ function DraftBody({ group: g, photoById, accountKey, onGroupEdit, onEdit, onRen
             rows={1}
             value={g.notes ?? ""}
             placeholder="What you know about this item — e.g. copper flower, bronze disc; zipper works"
-            onChange={(e) => onGroupEdit(g.id, { notes: e.target.value })}
+            onChange={(e) => {
+              typeSize(NOTES_BOX);
+              onGroupEdit(g.id, { notes: e.target.value });
+            }}
+            onBlur={putSize}
           />
           <div className="draft-notes-row">
             <button

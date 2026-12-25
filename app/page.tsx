@@ -1527,7 +1527,7 @@ export default function Home() {
             };
             lookupUsage.push(...(ld.usage ?? []));
             lookup = ld.ok && ld.lookup ? ld.lookup : { status: "error", error: ld.error || "Could not look it up." };
-            const facts = lookupFacts(lookup);
+            const facts = lookupFacts(lookup, written.seller_notes);
             if (facts) {
               const r = await reviseListing(lookedUp, facts);
               lookupUsage.push(...r.usage);

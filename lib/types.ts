@@ -29,6 +29,8 @@ export interface ListingResult {
   condition_notes?: string;
   /** Her typed notes the listing was written or updated from. */
   seller_notes?: string;
+  /** The sizes from her notes that already stand in the description (typed-sizes.ts). */
+  notes_sizes?: string;
   /** Facts from the item's own product page online — evidence like her notes. */
   web_facts?: string;
   /**

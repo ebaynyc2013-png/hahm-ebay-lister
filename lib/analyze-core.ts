@@ -14,6 +14,7 @@ import type { TagKind } from "@/lib/marketplace-tags";
 import { acceptedPhotoFact } from "@/lib/photo-facts";
 import { notesSupport } from "@/lib/note-facts";
 import { notesIdentityFix, sellerNotesBlocks } from "@/lib/seller-notes";
+import { putSizes, sizesKey, typedSizes } from "@/lib/typed-sizes";
 import { cleanDoubts } from "@/lib/listing-mismatch";
 import {
   isStatement,
@@ -342,6 +343,14 @@ listing.description = descriptionBody ? `${listing.title}\n\n${descriptionBody}`
       Size: letterOnly(listing.item_specifics.Size),
     };
   listing.description = letterOnlyInDescription(listing.description);
+  // A size she typed in Notes is the size, whatever the ruler or the writer
+  // said, in her own numbers (Olya, 24 Dec 2026).
+  const herSizes = typedSizes(ctx.sellerNotes);
+  if (herSizes.length) {
+    const r = putSizes(listing, herSizes);
+    Object.assign(listing, r.patch);
+    if (r.put.length) listing.notes_sizes = sizesKey(herSizes);
+  }
   const shaped = formatDescription(listing.description, undefined, listing.brand ?? "");
   listing.description = shaped.text;
   if (shaped.dropped.length) listing.description_dropped = shaped.dropped;
