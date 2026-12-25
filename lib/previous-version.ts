@@ -16,6 +16,7 @@ export const VERSION_FIELDS = [
   "usage",
   "timing",
   "preparation",
+  "categorySearch",
   "preparationError",
   "comps",
   "compsStatus",

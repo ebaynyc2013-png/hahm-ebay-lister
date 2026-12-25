@@ -8,6 +8,10 @@ import type { CategoryOption, ItemGroup, Photo } from "@/lib/types";
 import type { AccountOptions } from "@/lib/ebay/publish";
 import { applyShippingDefaults } from "@/lib/shipping-defaults";
 import { apiPost } from "@/lib/api-client";
+import { categorySearchFrom, restartForCategory, wordsToSearch } from "@/lib/category-words";
+
+// She stopped typing the title: long enough not to search mid-word.
+const WORDS_PAUSE_MS = 1500;
 
 export function useDraftEbay(
   g: ItemGroup,
@@ -29,6 +33,26 @@ export function useDraftEbay(
       void loadOptions();
     }
   }, [Boolean(g.listing), accountKey]);
+  // Her corrected title brings eBay's categories for it into the menu, free
+  // (Olya, 24 Dec 2026). The category itself waits for her.
+  const search = wordsToSearch(g);
+  useEffect(() => {
+    if (!search) return;
+    const { key, queries } = search;
+    const timer = setTimeout(async () => {
+      try {
+        const d = await (await apiPost("/api/ebay/category-words", { queries })).json();
+        const now = latest.current;
+        // An answer for words she has changed since is not hers any more.
+        if (!d.ok || now.id !== g.id || wordsToSearch(now)?.key !== key) return;
+        onGroupEdit(g.id, { categorySearch: categorySearchFrom(key, d.options ?? []) });
+      } catch {
+        // The menu stays as it was; opening the draft again asks once more.
+      }
+    }, WORDS_PAUSE_MS);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [g.id, search?.key]);
   const l = g.listing!;
   const edit = (patch: Partial<typeof l>) => {
     const next = { ...l, ...patch };
@@ -81,17 +105,18 @@ export function useDraftEbay(
    * Switch to another category and fill its fields at once. The fields start
    * again from what the listing was first written with, so the new category is
    * filled as if it had been the first choice — not from words the old
-   * category put there.
+   * category put there. What she put right since stays right (24 Dec 2026).
    */
   function switchCategory(o: CategoryOption) {
     if (busy || o.id === l.category_id) return;
-    const restart = { ...(g.analysisSpecifics ?? l.item_specifics ?? {}) };
+    const { specifics: restart, itemType } = restartForCategory(g);
     const next: typeof l = {
       ...l,
       category_id: o.id,
       category_path: o.path,
       ebay_condition: "",
       item_specifics: restart,
+      item_type: itemType,
       evidence: { ...(g.analysisEvidence ?? {}) },
     };
     for (const [key, field] of [
@@ -101,7 +126,8 @@ export function useDraftEbay(
       ["Type", "item_type"],
     ] as const)
       if (key in restart) next[field] = restart[key];
-    onGroupEdit(g.id, { listing: next, compsStatus: "stale", comps: undefined });
+    // The next switch starts from the corrected fields too.
+    onGroupEdit(g.id, { listing: next, analysisSpecifics: restart, compsStatus: "stale", comps: undefined });
     setSwitching(true);
     void prepare(next).finally(() => setSwitching(false));
   }
@@ -129,7 +155,10 @@ export function useDraftEbay(
           "The draft changed while preparing. Prepare it again to keep your edits.",
         );
       onGroupEdit(g.id, {
-        listing: d.listing,
+        // A Type read again for the new category is what the item is now.
+        listing: d.listing.item_type
+          ? d.listing
+          : { ...d.listing, item_type: d.listing.item_specifics?.Type ?? "" },
         preparation: {
           ...d.preparation,
           categoryChoices:
