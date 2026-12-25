@@ -13,6 +13,7 @@ import { PhotoRemoveWindow } from "./PhotoRemoveWindow";
 import { descriptionWithTitle } from "@/lib/title-line";
 import { queuedSince } from "@/lib/write-queue";
 import { applyChosenBrand, brandNeedsConfirmation, photoNumberOfMark } from "@/lib/maker-marks";
+import { brandTyped, typingBrand, type BrandEdit } from "@/lib/brand-everywhere";
 import { imageFromDataUrl, rememberBrandMark } from "@/lib/brand-memory";
 import { makerSigns } from "@/lib/brand-signs";
 import { DESCRIPTION_LIMIT } from "@/lib/description-format";
@@ -36,6 +37,8 @@ import { stepCostLines } from "@/lib/usage-steps";
 import { stepTimeLines } from "@/lib/step-times";
 
 const TITLE_LIMIT = 80;
+// She stopped typing the brand: long enough to look up a spelling mid-word.
+const BRAND_PAUSE_MS = 1500;
 // Fields eBay calls free text but whose answer is one of eBay's own words.
 const PICK_FROM_LIST = new Set(["size", "garment care"]);
 
@@ -237,6 +240,27 @@ function DraftBody({ group: g, photoById, accountKey, onGroupEdit, onEdit, onRen
       description: next.description,
     });
     void rememberMark(brand);
+  };
+  // A brand she types goes into the title and the description by itself (Olya,
+  // 24 Dec 2026) — when she leaves the field, presses Enter or stops typing,
+  // never letter by letter. Free, no AI.
+  const brandEdit = useRef<BrandEdit | null>(null);
+  const brandPause = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const putBrand = () => {
+    clearTimeout(brandPause.current);
+    if (locked) return;
+    const r = brandTyped(brandEdit.current, l);
+    brandEdit.current = r.edit;
+    if (r.patch) onEdit(g.id, r.patch);
+  };
+  const putBrandNow = useRef(putBrand);
+  putBrandNow.current = putBrand;
+  useEffect(() => () => clearTimeout(brandPause.current), []);
+  const typeBrand = (brand: string) => {
+    brandEdit.current = typingBrand(brandEdit.current, l);
+    clearTimeout(brandPause.current);
+    brandPause.current = setTimeout(() => putBrandNow.current(), BRAND_PAUSE_MS);
+    d.edit({ item_specifics: { ...d.specifics, Brand: brand } });
   };
   // The lister doubts the brand: marks it could not settle, or a brand read
   // from a mark only. A brand from a label is plain — no box (11 Nov 2026).
@@ -886,7 +910,11 @@ function DraftBody({ group: g, photoById, accountKey, onGroupEdit, onEdit, onRen
             className={`big${!(d.specifics.Brand ?? l.brand ?? "").trim() ? " empty-required-input" : ""}`}
             value={d.specifics.Brand ?? l.brand ?? ""}
             placeholder="Required — not filled"
-            onChange={(e) => d.edit({ item_specifics: { ...d.specifics, Brand: e.target.value } })}
+            onChange={(e) => typeBrand(e.target.value)}
+            onBlur={putBrand}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") putBrand();
+            }}
           />
           {brandDoubt && (
             <div className="brand-doubt">

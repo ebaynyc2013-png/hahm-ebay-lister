@@ -1,3 +1,4 @@
+import { brandEverywhere } from "./brand-everywhere";
 import { makerSigns } from "./brand-signs";
 import type { ListingResult } from "./types";
 
@@ -18,7 +19,9 @@ import type { ListingResult } from "./types";
  *   - a piece with any maker's mark is never "Unbranded".
  *
  * There is deliberately no hand-written table of marks: the program learns
- * them from the seller's own confirmations (see brand-memory.ts).
+ * them from the seller's own confirmations (see brand-memory.ts). The one
+ * exception, at her word (Olya, 24 Dec 2026), is the Relios mark of Carolyn
+ * Pollack, named in the rules in prompts.ts.
  */
 
 const UNBRANDED = /^\s*unbranded\s*$/i;
@@ -87,42 +90,27 @@ export function brandNeedsConfirmation(l?: ListingResult): boolean {
 
 /**
  * The seller picked or confirmed the brand: put it everywhere the listing
- * names it. The title gains it after a leading "Vintage <era>" (her order:
- * Vintage and era first, then the brand) when it fits in 80 characters;
- * otherwise the title is left as it is and the result says so.
+ * names it — the same way as a brand she types (brand-everywhere.ts). A full
+ * title makes room for it by her own order (Olya, 24 Dec 2026; before, it was
+ * left without the brand).
  */
 export function applyChosenBrand(
   l: ListingResult,
   brand: string,
-  limit = 80,
 ): { listing: ListingResult; titleUpdated: boolean } {
   const name = brand.trim();
-  const next: ListingResult = {
-    ...l,
-    brand: name,
-    brand_source: "seller",
-    brand_confirmed: true,
-    item_specifics: { ...(l.item_specifics ?? {}), Brand: name },
+  const texts = brandEverywhere(l, l.item_specifics?.Brand ?? l.brand ?? "", name);
+  return {
+    listing: {
+      ...l,
+      ...texts,
+      brand: name,
+      brand_source: "seller",
+      brand_confirmed: true,
+      item_specifics: { ...(l.item_specifics ?? {}), Brand: name },
+    },
+    titleUpdated: texts.title !== l.title,
   };
-  let titleUpdated = false;
-  const title = String(l.title ?? "");
-  if (name && !title.toLowerCase().includes(name.toLowerCase())) {
-    const lead = title.match(/^vintage(?:\s+(?:\d0s|y2k|\d{4}s))?\s+/i)?.[0] ?? "";
-    const withBrand = `${lead}${name} ${title.slice(lead.length)}`.trim();
-    if (withBrand.length <= limit) {
-      next.title = withBrand;
-      titleUpdated = true;
-    }
-  }
-  // The description opens with the title and carries a Brand line.
-  const lines = String(l.description ?? "").split("\n");
-  if (titleUpdated && lines.length && lines[0].trim() === title.trim())
-    lines[0] = next.title;
-  const brandLine = lines.findIndex((x) => /^\s*brand\s*:/i.test(x));
-  if (brandLine >= 0) lines[brandLine] = `Brand: ${name}`;
-  else if (name) lines.splice(Math.min(2, lines.length), 0, `Brand: ${name}`, "");
-  next.description = lines.join("\n").replace(/\n{3,}/g, "\n\n").trim();
-  return { listing: next, titleUpdated };
 }
 
 /** "Photo 2: crown tag…" → 2. The photo a mark was seen on, when named. */
