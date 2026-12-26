@@ -56,6 +56,11 @@ describe("looser listings", () => {
     expect(looseScore("Judith Ripka 18K Gold Pearl Earrings", silver)).toBe(null);
     expect(looseScore("Judith Ripka Sterling Silver Diamond Earrings", silver)).toBe(null);
   });
+  it("a dress is never shown for scissors", () => {
+    const scissors = matchProfile(card({ title: "Carolina Silver Surgical Scissors", brand: "Carolina", item_type: "Surgical Scissors", search_terms: ["surgical scissors"] }));
+    expect(looseScore("Carolina Dress Room Edward Scissor Hands Dress Full Circle", scissors)).toBe(null);
+    expect(looseScore("Carolina Biological Dissecting Scissors", scissors)).not.toBe(null);
+  });
   it("without a brand need half of her words", () => {
     const mirror = matchProfile(card({ title: "Pink Rhinestone Compact Mirror Gold Tone", item_type: "Compact Mirror", search_terms: ["pink rhinestone mirror"] }));
     expect(looseScore("Pink Crystal Compact Mirror Purse Size", mirror)).not.toBe(null);

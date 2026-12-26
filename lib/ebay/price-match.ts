@@ -213,11 +213,16 @@ function sameBrandAndKind(raw: string[], t: Set<string>, p: MatchProfile): boole
     if (!at.length) return false;
     const before = (i: number) => raw.slice(Math.max(0, i - 3), i);
     if (at.every((i) => before(i).some((w) => w === "with" || w === "w"))) return false;
+    if (NOT_WORN.some((k) => p.kind.includes(k)) && CLOTHES.some((w) => t.has(w) && !p.own.has(w))) return false;
     // A key pendant is jewelry, not a key case.
     if (p.kind.includes("key") && KINDS.some((row) => JEWELRY.some((k) => row.includes(k)) && raw.some((w) => row.includes(w)))) return false;
   }
   return true;
 }
+
+// A dress named after "Scissorhands" is not a pair of scissors (eBay, 25 Dec 2026).
+const CLOTHES = "dress gown skirt shirt tshirt blouse sweater cardigan jacket coat pants jeans".split(" ");
+const NOT_WORN = ["key", "case", "palette", "scissors", "compact", "mirror"];
 
 const isFootwear = (p: MatchProfile) => p.kind.some((k) => ["pumps", "sandals", "boots", "sneakers", "flats"].includes(k));
 const otherFootwear = (t: Set<string>, p: MatchProfile) =>
