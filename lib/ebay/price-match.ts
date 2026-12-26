@@ -11,6 +11,11 @@
 //   "similar": no such name; the brand, the kind of item and most of its
 //              telling words agree.
 //
+// Beside these, shown under Price but never counted into the figures:
+//   "loose":   the same brand and kind of item, whatever its model, color or
+//              size (Olya, 24 Dec 2026: "Я не могу посмотреть на похожие вещи
+//              вообще"). Another brand or another kind is never shown.
+//
 // Plain functions: no storage, no network.
 
 import type { ListingResult } from "@/lib/types";
@@ -22,6 +27,9 @@ const words = (v: unknown): string[] =>
     .replace(/[\u0300-\u036f]/g, "")
     .replace(/[’']s\b/g, "")
     .replace(/['’]/g, "")
+    // "Key Holder", "key-case" and "keychains" are one word each, so that a
+    // key case is not a case and a key ring is not a ring (24 Dec 2026).
+    .replace(/\bkey[\s-]*(ring|chain|holder|case|fob|pouch|wallet)s?\b/g, "key$1")
     .split(/[^a-z0-9]+/)
     .filter(Boolean);
 
@@ -32,6 +40,7 @@ const SAME_WORD: Record<string, string> = {
   diamonds: "diamond", hearts: "heart", spikes: "spike", studs: "studded",
   sunglass: "eyeglass", sunglasses: "eyeglass", eyeglasses: "eyeglass", sunglasse: "eyeglass", glasses: "eyeglass",
   colorblocked: "colorblock", zipper: "zip", gray: "grey", golden: "gold", embroidered: "embroidery", dangling: "dangle",
+  bulgari: "bvlgari", hooks: "hook",
   woolen: "wool", "585": "14k", "750": "18k", toes: "toe",
 };
 const same = (w: string) => SAME_WORD[w] ?? w;
@@ -55,13 +64,21 @@ const KINDS: string[][] = [
   ["bracelet", "bracelets", "bangle", "cuff"],
   ["brooch", "pin"],
   ["case", "cases"],
-  ["keychain", "keyring", "key"],
+  ["keyholder", "keycase", "keychain", "keyring", "keyfob", "keypouch", "keywallet", "key", "keys"],
   ["palette", "palettes"],
   ["scissors", "scissor", "shears"],
   ["compact", "compacts"],
   ["mirror", "mirrors"],
   ["bag", "purse", "handbag", "tote", "clutch"],
   ["wallet", "wallets"],
+  ["scarf", "scarves", "shawl"],
+  ["belt", "belts"],
+  ["watch", "watches", "wristwatch"],
+  ["sunglasses", "sunglass"],
+  ["eyeglasses", "eyeglass", "frames"],
+  ["hat", "hats", "beanie"],
+  ["gloves", "glove", "mittens"],
+  ["cufflinks", "cufflink"],
 ];
 
 // Stones and metals set the price: a listing naming one hers does not have is
@@ -89,7 +106,7 @@ const DESCRIBES = new Set([
     "mini midi maxi long short sleeve sleeves sleeveless front back full zip button v neck neckline bateau crew collar slit fit flare shift sheath pencil straight colorblock print printed logo lined fitted office chic modern racerback built bra gym vest athleisure workout sport activewear " +
     "peep pointed toe toes round open block high low knee ankle buckle strap crossover lace up slip platform stiletto cuff d orsay dorsay " +
     "magnetic hard semi soft lid puff powder loose vanity hand ornate eyeglass travel eye shadow liner eyeshadow set fine point sewing embroidery surgical bandage handle medical tempered ice support warmer thermal panel woven " +
-    "teardrop fob wristlet everyday classic statement cocktail mosaic dog cat bird crown scroll baroque heeled usa made western goth"
+    "teardrop fob wristlet hook clasp grained calfskin lambskin goatskin sheepskin pebbled saffiano patent canvas quilted textured smooth ring holder card coin pocket pockets compartment slot bifold trifold fold folding flap snap closure hardware accent trim detail signature designer luxury organizer everyday classic statement cocktail mosaic dog cat bird crown scroll baroque heeled usa made western goth"
   ).split(/\s+/),
 ]);
 
@@ -105,6 +122,8 @@ const FABRICS = "suede leather wool silk viscose cotton cashmere velvet denim li
 const FOOTWEAR = "boot boots bootie booties sandal sandals sneaker sneakers loafer loafers flats mule mules wedge wedges clog clogs slippers".split(" ");
 
 const kindOf = (w: string) => KINDS.find((row) => row.includes(w));
+const KEY_CASE = /^key(?:ring|chain|holder|case|fob|pouch|wallet)$/;
+const JEWELRY = ["ring", "earring", "necklace", "bracelet", "brooch"];
 
 export interface MatchProfile {
   brand: string[];
@@ -135,11 +154,11 @@ export function matchProfile(l: ListingResult): MatchProfile {
   };
   const rawBrand = String(l.brand ?? "").trim();
   const noBrand = !rawBrand || /^(?:no\s?brand|unbranded|unknown|handmade)$/i.test(rawBrand);
-  const brandWords = noBrand ? [] : words(rawBrand).filter((w) => !["and", "the", "of", "new", "york"].includes(w));
-  const brand = [...new Set(brandWords)];
+  const brandWords = noBrand ? [] : words(rawBrand).filter((w) => !["and", "the", "of", "by", "new", "york", "co", "inc"].includes(w));
+  const brand = [...new Set(brandWords.map(same))];
   const typeWords = words(l.item_type);
   // The last word that names a kind ("Pendant Necklace", "Heeled Sandals").
-  const head = [...typeWords].reverse().find(kindOf) ?? [...words(l.title)].reverse().find(kindOf) ?? typeWords[typeWords.length - 1] ?? "";
+  const head = typeWords.find((w) => KEY_CASE.test(w)) ?? [...typeWords].reverse().find(kindOf) ?? [...words(l.title)].reverse().find(kindOf) ?? typeWords[typeWords.length - 1] ?? "";
   const kind = head ? (kindOf(head) ?? [head]) : [];
   const title = words(l.title).map(same);
   const phrases = (l.search_terms ?? []).map((t) => words(t).map(same));
@@ -158,7 +177,7 @@ export function matchProfile(l: ListingResult): MatchProfile {
   const known = new Set(
     [...title, ...phrases.flat(), ...words(l.material).map(same), ...Object.values(spec).flatMap((v) => words(Array.isArray(v) ? v.join(" ") : v).map(same))],
   );
-  const jewelry = ["ring", "earring", "necklace", "bracelet", "brooch"].some((k) => kind.includes(k));
+  const jewelry = JEWELRY.some((k) => kind.includes(k));
   return {
     brand,
     kind,
@@ -184,19 +203,30 @@ export function isOwnListing(title: string, p: MatchProfile): boolean {
   return shared / Math.max(t.size, p.own.size) >= 0.85;
 }
 
-export function matchLevel(title: string, p: MatchProfile): MatchLevel {
-  const raw = words(title);
-  const t = new Set([...raw, ...raw.map(same)]);
+/** Her brand and her kind of item: without both a listing is never shown. */
+function sameBrandAndKind(raw: string[], t: Set<string>, p: MatchProfile): boolean {
   // The whole brand, except the double "MICHAEL Michael Kors" kind.
-  if (p.brand.length && !p.brand.every((w) => t.has(w))) return null;
-  if (isOwnListing(title, p)) return null;
+  if (p.brand.length && !p.brand.every((w) => t.has(w))) return false;
   // The kind of item, not something sold WITH it ("Eyeglasses … With Case").
   if (p.kind.length) {
     const at = raw.map((w, i) => (p.kind.includes(w) ? i : -1)).filter((i) => i >= 0);
-    if (!at.length) return null;
+    if (!at.length) return false;
     const before = (i: number) => raw.slice(Math.max(0, i - 3), i);
-    if (at.every((i) => before(i).some((w) => w === "with" || w === "w"))) return null;
+    if (at.every((i) => before(i).some((w) => w === "with" || w === "w"))) return false;
+    // A key pendant is jewelry, not a key case.
+    if (p.kind.includes("key") && KINDS.some((row) => JEWELRY.some((k) => row.includes(k)) && raw.some((w) => row.includes(w)))) return false;
   }
+  return true;
+}
+
+const isFootwear = (p: MatchProfile) => p.kind.some((k) => ["pumps", "sandals", "boots", "sneakers", "flats"].includes(k));
+const otherFootwear = (t: Set<string>, p: MatchProfile) =>
+  isFootwear(p) && FOOTWEAR.some((w) => t.has(w) && !p.own.has(w) && !p.kind.includes(w));
+
+export function matchLevel(title: string, p: MatchProfile): MatchLevel {
+  const raw = words(title);
+  const t = new Set([...raw, ...raw.map(same)]);
+  if (!sameBrandAndKind(raw, t, p) || isOwnListing(title, p)) return null;
   const hasCode = p.codes.some((c) => t.has(c));
   if (p.jewelry) {
     // Stones and metals she does not have, or a stone she has that is missing.
@@ -224,8 +254,7 @@ export function matchLevel(title: string, p: MatchProfile): MatchLevel {
     const hers = group.findIndex((row) => says(mine, row));
     if (hers >= 0 && !says(theirs, group[hers]) && group.some((row, i) => i !== hers && says(theirs, row))) return null;
   }
-  if (p.kind.some((k) => ["pumps", "sandals", "boots", "sneakers", "flats"].includes(k)))
-    for (const w of FOOTWEAR) if (t.has(w) && !p.own.has(w) && !p.kind.includes(w)) return null;
+  if (otherFootwear(t, p)) return null;
   // Suede is not leather, wool is not silk: only when both titles say so.
   const cloth = FABRICS.filter((w) => p.own.has(w));
   if (!p.jewelry && cloth.length && FABRICS.some((w) => t.has(w)) && !cloth.some((w) => t.has(w))) return null;
@@ -233,6 +262,26 @@ export function matchLevel(title: string, p: MatchProfile): MatchLevel {
   if (p.colors.length && colors.length && !colors.some((w) => p.colors.includes(w))) return null;
   if (!p.core.length) return p.brand.length ? "similar" : null;
   return share(p.core) >= (p.brand.length ? 0.6 : 0.75) ? "similar" : null;
+}
+
+// Solid gold, platinum and diamonds: a piece with them is worth something else.
+const PRECIOUS = ["14k", "18k", "10k", "platinum", "diamond"];
+
+/**
+ * How near a listing that is not close enough for the figures still is: the
+ * number of her telling words it shares, or null for another brand, another
+ * kind of item or a piece of another worth. Without a brand the kind alone
+ * says too little, so half of the telling words must agree.
+ */
+export function looseScore(title: string, p: MatchProfile): number | null {
+  const raw = words(title);
+  const t = new Set([...raw, ...raw.map(same)]);
+  if (!p.kind.length || !sameBrandAndKind(raw, t, p) || isOwnListing(title, p) || otherFootwear(t, p)) return null;
+  if (p.jewelry && PRECIOUS.some((w) => t.has(w) !== p.known.has(w))) return null;
+  const telling = [...new Set([...p.core, ...p.name, ...p.colors])];
+  const shared = telling.filter((w) => t.has(w)).length;
+  if (!p.brand.length && (telling.length < 2 || shared / telling.length < 0.5)) return null;
+  return shared;
 }
 
 /**
@@ -267,25 +316,29 @@ export function closest<T>(found: { item: T; title: string; level: MatchLevel }[
   return out.map((x) => x.item);
 }
 
-/** Up to four free searches, the most exact first. */
+/** Up to five free searches, the most exact first; the last is her brand and kind alone. */
 export function matchQueries(l: ListingResult, p = matchProfile(l)): string[] {
   const brand = p.brand.length ? String(l.brand).trim().replace(/^(\w+)\s+\1\b/i, "$1") : "";
   const kind = p.kind.find((w) => words(l.item_type).includes(w) || words(l.title).includes(w)) ?? p.kind[0] ?? "";
   const join = (...parts: string[]) => parts.filter(Boolean).join(" ").replace(/\s+/g, " ").trim().slice(0, 100);
   // Her own spelling, not the one used for comparing ("CZ", not "rhinestone").
   const spelled = (w: string) => words(l.title).find((x) => same(x) === w && x !== "ss") ?? w;
-  const withBrand = (t: string) => (!brand || words(t).some((w) => p.brand.includes(w)) ? t : `${brand} ${t}`);
+  const withBrand = (t: string) => (!brand || words(t).some((w) => p.brand.includes(same(w))) ? t : `${brand} ${t}`);
   const out = [
     ...(brand ? p.codes.slice(0, 1).map((c) => join(brand, c.toUpperCase())) : []),
     ...(p.name.length ? [join(brand, ...p.name.slice(0, 3).map(spelled), kind)] : []),
     ...(l.search_terms ?? []).slice(0, 2).map(withBrand).map((t) => join(t)),
     ...(p.core.length ? [join(brand, ...p.core.slice(0, 3).map(spelled), kind)] : [join(brand, kind)]),
   ];
+  // eBay looks for the words apart: "key holder", not "keyholder".
+  const isKey = p.kind.includes("key");
+  const broad = brand && kind ? [...(isKey ? [`${brand} key holder`] : []), join(brand, isKey ? "key" : kind)] : [];
+  const apart = (q: string) => q.replace(/\bkey(ring|chain|holder|case|fob|pouch|wallet)s?\b/gi, (_, x: string) => `key ${x}`);
   const seen = new Set<string>();
-  return out
-    .filter((q) => {
-      const k = words(q).sort().join(" ");
-      return k && !seen.has(k) && Boolean(seen.add(k));
-    })
-    .slice(0, 4);
+  const fresh = (q: string) => {
+    const k = words(q).sort().join(" ");
+    return Boolean(k) && !seen.has(k) && Boolean(seen.add(k));
+  };
+  const exact = out.map(apart).filter(fresh).slice(0, 5 - broad.length);
+  return [...exact, ...broad.filter(fresh)];
 }

@@ -32,6 +32,7 @@ import { canRestorePrevious } from "@/lib/previous-version";
 import { smallCopyCount } from "@/lib/full-photos";
 import { CopyButton } from "./CopyButton";
 import { OtherShopsTags } from "./OtherShopsTags";
+import { SimilarOnEbay } from "./SimilarOnEbay";
 import { useDraftEbay } from "./useDraftEbay";
 import { reviseListing, showCost } from "./reviseClient";
 import { stepCostLines } from "@/lib/usage-steps";
@@ -740,6 +741,7 @@ function DraftBody({ group: g, photoById, accountKey, onGroupEdit, onEdit, onRen
             <input id={`${a("sku")}-in`} value={g.sku} onChange={(e) => onRenameSku(g.id, e.target.value)} />
           </div>
         </div>
+        <SimilarOnEbay group={g} looking={d.similarAsk === "looking"} failed={d.similarAsk === "failed"} />
 
         <div className="df draft-notes" id={a("notes")}>
           <label htmlFor={`${a("notes")}-in`} className="df-label">

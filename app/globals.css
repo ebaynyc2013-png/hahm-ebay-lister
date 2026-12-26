@@ -2483,6 +2483,28 @@ input.no-spin::-webkit-inner-spin-button {
   font-size: 14px;
 }
 
+/* Similar eBay listings under Price (24 Dec 2026). */
+.draft-screen .similar-ebay {
+  margin: 8px 0 14px;
+  font-size: 14px;
+}
+.draft-screen .similar-ebay p {
+  margin: 6px 0 2px;
+  font-size: 14px;
+}
+.draft-screen .similar-ebay .similar-head {
+  font-weight: bold;
+}
+.draft-screen .similar-ebay ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.draft-screen .similar-ebay li {
+  padding: 3px 0;
+  overflow-wrap: anywhere;
+}
+
 /* "Save to History" at the bottom of the draft (12 Nov 2026). */
 .draft-screen .draft-save {
   display: flex;

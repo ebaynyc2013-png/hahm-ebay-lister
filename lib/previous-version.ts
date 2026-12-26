@@ -20,6 +20,7 @@ export const VERSION_FIELDS = [
   "preparationError",
   "comps",
   "compsStatus",
+  "compsFor",
   "lookup",
   "learnBase",
 ] as const;

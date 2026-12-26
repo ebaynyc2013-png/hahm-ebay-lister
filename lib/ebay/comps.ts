@@ -10,8 +10,8 @@ import { boundedFetch } from "@/lib/network";
 // UI presents it beside the AI estimate and the seller decides.
 
 import { EBAY_CURRENCY, EBAY_MARKETPLACE_ID } from "./config";
-import type { CompsSummary, ListingResult } from "@/lib/types";
-import { closest, isOwnListing, matchLevel, matchProfile, matchQueries, type MatchLevel } from "./price-match";
+import type { CompsSource, CompsSummary, ListingResult } from "@/lib/types";
+import { closest, isOwnListing, looseScore, matchLevel, matchProfile, matchQueries, type MatchLevel } from "./price-match";
 
 const EBAY_BROWSE_SEARCH =
   "https://api.ebay.com/buy/browse/v1/item_summary/search";
@@ -236,13 +236,43 @@ const compsCache = new Map<
 const COMPS_TTL_MS = 10 * 60_000;
 const COMPS_CACHE_MAX = 200;
 
+// With this many close listings she has enough to compare with; with fewer,
+// looser ones (same brand and kind) fill the list up to MORE_UP_TO.
+const ENOUGH_CLOSE = 5;
+const MORE_UP_TO = 8;
+
+const onEbay = (url: string) => {
+  try {
+    const u = new URL(url);
+    return u.protocol === "https:" && (u.hostname === "www.ebay.com" || u.hostname === "ebay.com");
+  } catch {
+    return false;
+  }
+};
+
+function toSource(it: BrowseItem): CompsSource {
+  const shipping = it.shippingOptions?.[0]?.shippingCost;
+  const shippingPrice =
+    shipping?.currency === EBAY_CURRENCY && Number.isFinite(Number(shipping.value)) ? Number(shipping.value) : undefined;
+  const price = Number(it.price!.value);
+  return {
+    id: it.itemId!,
+    title: it.title || "",
+    url: it.itemWebUrl!,
+    price,
+    shipping: shippingPrice,
+    total: shippingPrice === undefined ? undefined : price + shippingPrice,
+    condition: it.conditionId || "unknown",
+  };
+}
+
 // Search active comps for a listing. `appToken` comes from the taxonomy
 // module's client-credentials flow — the Browse API accepts the same scope.
 export async function searchComps(
   appToken: string,
   listing: ListingResult,
 ): Promise<CompsSummary> {
-  // Up to four free searches, the most exact first (Olya, 24 Dec 2026).
+  // Up to five free searches, the most exact first (Olya, 24 Dec 2026).
   const profile = matchProfile(listing);
   const queries = matchQueries(listing, profile);
   if (!queries.length) {
@@ -264,6 +294,8 @@ export async function searchComps(
     queries,
     listing.title,
     listing.condition,
+    listing.size,
+    listing.item_type,
     listing.item_specifics?.UPC,
     listing.item_specifics?.EAN,
     EBAY_CURRENCY,
@@ -313,7 +345,7 @@ export async function searchComps(
   }
   const levels = new Map<string, MatchLevel>();
   const seen = new Set<string>();
-  const candidates = items.filter((it) => {
+  const distinct = items.filter((it) => {
     if (!it.itemId || seen.has(it.itemId) || !it.itemWebUrl) return false;
     seen.add(it.itemId);
     const title = String(it.title || "");
@@ -321,48 +353,35 @@ export async function searchComps(
     const twin = `${title.toLowerCase().trim()}|${it.price?.value}`;
     if (seen.has(twin)) return false;
     seen.add(twin);
+    return !isOwnListing(title, profile);
+  });
+  const candidates = distinct.filter((it) => {
+    const title = String(it.title || "");
     if (!matchesApparelSize(title, listing)) return false;
     // GTIN retrieval matches the product identifier even when sellers omit it
     // from their titles.
-    if (isOwnListing(title, profile)) return false;
     const level = gtinMatched ? "same" : matchLevel(title, profile);
-    levels.set(it.itemId, level);
+    levels.set(it.itemId!, level);
     return level !== null;
   });
   const priced = candidates.filter((it) => filterComps([it], listing.condition).length);
   const near = gtinMatched
     ? priced
     : closest(priced.map((item) => ({ item, title: String(item.title || ""), level: levels.get(item.itemId!) ?? null })), profile);
-  const sources = near
-    .map((it) => {
-      const shipping = it.shippingOptions?.[0]?.shippingCost;
-      const shippingPrice =
-        shipping?.currency === EBAY_CURRENCY &&
-        Number.isFinite(Number(shipping.value))
-          ? Number(shipping.value)
-          : undefined;
-      const price = Number(it.price!.value);
-      return {
-        id: it.itemId!,
-        title: it.title || "",
-        url: it.itemWebUrl!,
-        price,
-        shipping: shippingPrice,
-        total: shippingPrice === undefined ? undefined : price + shippingPrice,
-        condition: it.conditionId || "unknown",
-      };
-    })
-    .filter((it) => {
-      try {
-        const u = new URL(it.url);
-        return (
-          u.protocol === "https:" &&
-          (u.hostname === "www.ebay.com" || u.hostname === "ebay.com")
-        );
-      } catch {
-        return false;
-      }
-    });
+  const sources = near.map(toSource).filter((it) => onEbay(it.url));
+  // Too few close ones: the nearest of the same brand and kind, to look at.
+  const taken = new Set(sources.map((x) => x.id));
+  const more =
+    gtinMatched || sources.length >= ENOUGH_CLOSE
+      ? []
+      : distinct
+          .filter((it) => !taken.has(it.itemId!) && filterComps([it], listing.condition).length)
+          .map((it) => ({ it, score: looseScore(String(it.title || ""), profile) }))
+          .filter((x): x is { it: BrowseItem; score: number } => x.score !== null)
+          .sort((a, b) => b.score - a.score)
+          .map((x) => toSource(x.it))
+          .filter((x) => onEbay(x.url))
+          .slice(0, MORE_UP_TO - sources.length);
   // Shipping worked out by the buyer's address is not in the answer: such a
   // listing counts by its item price rather than not at all (24 Dec 2026).
   const prices = sources.map((s) => s.total ?? s.price);
@@ -375,6 +394,7 @@ export async function searchComps(
     confidence: Math.min(stats.confidence, gtinMatched ? 0.8 : level === "same" ? 0.6 : 0.3),
     level,
     sources,
+    more,
     checkedAt: new Date().toISOString(),
     matchBasis: gtinMatched
       ? "GTIN-matched asking prices"
