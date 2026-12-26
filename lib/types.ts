@@ -170,19 +170,23 @@ export type PostStatus = "idle" | "posting" | "posted" | "error";
 
 // Market price check from active eBay comps (see lib/ebay/comps.ts). Advisory:
 // shown beside the AI's estimate so the seller prices with real data in view.
+export interface CompsSource {
+  id: string;
+  title: string;
+  url: string;
+  price: number;
+  shipping?: number;
+  total?: number;
+  condition: string;
+}
+
 export interface CompsSummary {
   ok: boolean;
   /** The prices are of this very item (its name or number), or only of similar ones (24 Dec 2026). */
   level?: "same" | "similar";
-  sources?: {
-    id: string;
-    title: string;
-    url: string;
-    price: number;
-    shipping?: number;
-    total?: number;
-    condition: string;
-  }[];
+  sources?: CompsSource[];
+  /** The same brand and kind only: to look at, never counted into the figures (24 Dec 2026). */
+  more?: CompsSource[];
   checkedAt?: string;
   matchBasis?: string;
   query: string;
@@ -261,6 +265,8 @@ export interface ItemGroup {
   evidencePhotoIds?: string[];
   // Market price check (fetched right after the listing is written)
   comps?: CompsSummary;
+  /** The words the comps were found by (lib/similar-listings.ts). */
+  compsFor?: string;
   // eBay posting state (Phase 2)
   postStatus?: PostStatus;
   listingId?: string;

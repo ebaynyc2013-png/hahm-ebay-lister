@@ -55,6 +55,7 @@ import { offerChoice } from "@/lib/offers";
 const ACCOUNT_KEY = "listing-writer:ebay-account";
 import { ModelSelector } from "./ModelSelector";
 import { ReviewBoard } from "./ReviewBoard";
+import { similarKey } from "@/lib/similar-listings";
 import { DraftScreen } from "./DraftScreen";
 import { PhotoViewer, openOnKey } from "./PhotoViewer";
 import { DraftsButton } from "./DraftsButton";
@@ -1630,11 +1631,11 @@ export default function Home() {
               ok?: boolean;
               comps?: CompsSummary;
             };
-            if (d.ok && d.comps?.ok) {
+            if (d.ok && d.comps) {
               setGroups((prev) =>
                 prev.map((g) =>
-                  g.id === groupId && g.listing === researchListing
-                    ? { ...g, comps: d.comps, compsStatus: "ready" }
+                  g.id === groupId && g.listing && similarKey(g.listing) === similarKey(researchListing)
+                    ? { ...g, comps: d.comps, compsStatus: d.comps?.ok ? "ready" : "unavailable", compsFor: similarKey(researchListing) }
                     : g,
                 ),
               );
@@ -1958,8 +1959,6 @@ export default function Home() {
                     }
                   : {}),
               },
-              comps: undefined,
-              compsStatus: "stale",
             }
           : g,
          );

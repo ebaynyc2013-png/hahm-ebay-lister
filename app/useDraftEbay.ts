@@ -8,6 +8,7 @@ import type { CategoryOption, ItemGroup, Photo } from "@/lib/types";
 import type { AccountOptions } from "@/lib/ebay/publish";
 import { applyShippingDefaults } from "@/lib/shipping-defaults";
 import { apiPost } from "@/lib/api-client";
+import { similarKey, similarToSearch } from "@/lib/similar-listings";
 import { categorySearchFrom, restartForCategory, wordsToSearch } from "@/lib/category-words";
 
 // She stopped typing the title: long enough not to search mid-word.
@@ -53,6 +54,27 @@ export function useDraftEbay(
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [g.id, search?.key]);
+  // Similar eBay listings under Price: asked once for her words, free, also on
+  // drafts written before; the old list stays until the new answer (24 Dec 2026).
+  const similar = similarToSearch(g);
+  const [similarAsk, setSimilarAsk] = useState<"" | "looking" | "failed">("");
+  useEffect(() => {
+    setSimilarAsk(similar ? "looking" : "");
+    if (!similar) return;
+    const timer = setTimeout(async () => {
+      const stillHers = () => latest.current.id === g.id && similarToSearch(latest.current) === similar;
+      try {
+        const d = await (await apiPost("/api/ebay/comps", { listing: latest.current.listing })).json();
+        if (!stillHers()) return;
+        if (!d.ok || !d.comps) return setSimilarAsk("failed");
+        onGroupEdit(g.id, { comps: d.comps, compsStatus: d.comps.ok ? "ready" : "unavailable", compsFor: similar });
+      } catch {
+        if (stillHers()) setSimilarAsk("failed");
+      }
+    }, WORDS_PAUSE_MS);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [g.id, similar]);
   const l = g.listing!;
   const edit = (patch: Partial<typeof l>) => {
     const next = { ...l, ...patch };
@@ -69,11 +91,7 @@ export function useDraftEbay(
       if ("Brand" in patch.item_specifics) next.brand_confirmed = true;
       next.evidence = {};
     }
-    onGroupEdit(g.id, {
-      listing: next,
-      compsStatus: "stale",
-      comps: undefined,
-    });
+    onGroupEdit(g.id, { listing: next });
   };
   const specifics = l.item_specifics ?? {};
   // eBay states per category whether a Department applies and which values it
@@ -127,7 +145,7 @@ export function useDraftEbay(
     ] as const)
       if (key in restart) next[field] = restart[key];
     // The next switch starts from the corrected fields too.
-    onGroupEdit(g.id, { listing: next, analysisSpecifics: restart, compsStatus: "stale", comps: undefined });
+    onGroupEdit(g.id, { listing: next, analysisSpecifics: restart });
     setSwitching(true);
     void prepare(next).finally(() => setSwitching(false));
   }
@@ -167,8 +185,6 @@ export function useDraftEbay(
         },
         preparationError: undefined,
         usage: [...(g.usage ?? []), ...(d.usage ?? [])],
-        comps: undefined,
-        compsStatus: "stale",
       });
     } catch (e) {
       setError((e as Error).message);
@@ -197,19 +213,18 @@ export function useDraftEbay(
   async function research() {
     setBusy(true);
     setError("");
-    onGroupEdit(g.id, { compsStatus: "loading", comps: undefined });
     try {
       const r = await apiPost("/api/ebay/comps", { listing: l });
       const d = await r.json();
+      if (!d.ok) throw new Error(d.error);
       if (latest.current.listing !== l) return;
       onGroupEdit(g.id, {
         comps: d.comps,
         compsStatus: d.comps?.ok ? "ready" : "unavailable",
+        compsFor: similarKey(l),
       });
-      if (!d.ok) throw new Error(d.error);
     } catch (e) {
       setError((e as Error).message);
-      onGroupEdit(g.id, { compsStatus: "unavailable" });
     } finally {
       setBusy(false);
     }
@@ -225,6 +240,7 @@ export function useDraftEbay(
     options,
     busy,
     switching,
+    similarAsk,
     error,
     choices,
     departmentMeta,
