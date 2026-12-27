@@ -6,7 +6,7 @@ import { searchComps } from "@/lib/ebay/comps";
 import { applyPriceMarkup, priceMarkupPercent } from "@/lib/pricing";
 import type { ListingResult } from "@/lib/types";
 
-// One Browse-API search; quick.
+// A few Browse-API searches at once, by words and by photo; quick and free.
 export const maxDuration = 30;
 
 // Market price check for a drafted listing: active-comp count, median, and
@@ -22,7 +22,7 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  let body: { listing?: ListingResult };
+  let body: { listing?: ListingResult; photos?: unknown };
   try {
     body = await req.json();
   } catch {
@@ -40,7 +40,10 @@ export async function POST(req: NextRequest) {
 
   try {
     const token = await appToken();
-    const comps = await searchComps(token, body.listing);
+    const photos = (Array.isArray(body.photos) ? body.photos : [])
+      .filter((x): x is string => typeof x === "string" && x.length > 100 && x.length < 2_000_000 && /^[A-Za-z0-9+/]+=*$/.test(x))
+      .slice(0, 2);
+    const comps = await searchComps(token, body.listing, photos);
     // The band stays raw market truth; the "use median" affordance carries the
     // deployment's storewide markup so it matches analysis-suggested pricing.
     const markup = priceMarkupPercent();

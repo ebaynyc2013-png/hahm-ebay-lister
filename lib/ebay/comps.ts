@@ -11,7 +11,8 @@ import { boundedFetch } from "@/lib/network";
 
 import { EBAY_CURRENCY, EBAY_MARKETPLACE_ID } from "./config";
 import type { CompsSource, CompsSummary, ListingResult } from "@/lib/types";
-import { closest, isOwnListing, looseScore, matchLevel, matchProfile, matchQueries, type MatchLevel } from "./price-match";
+import { rankByLook, searchByPhoto, type PhotoHit } from "./photo-match";
+import { closest, isOwnListing, looseScore, matchLevel, matchProfile, matchQueries, titleWords, type MatchLevel } from "./price-match";
 
 const EBAY_BROWSE_SEARCH =
   "https://api.ebay.com/buy/browse/v1/item_summary/search";
@@ -158,6 +159,7 @@ interface BrowseItem {
   price?: { value?: string; currency?: string };
   conditionId?: string;
   itemGroupType?: string;
+  image?: { imageUrl?: string };
 }
 
 export function filterComps(
@@ -240,6 +242,10 @@ const COMPS_CACHE_MAX = 200;
 // looser ones (same brand and kind) fill the list up to MORE_UP_TO.
 const ENOUGH_CLOSE = 5;
 const MORE_UP_TO = 8;
+const SAME_UP_TO = 8;
+const LOOKS_UP_TO = 8;
+
+const EBAY_PICTURE = /^https:\/\/i\.ebayimg\.com\/[^\s"'<>]+$/;
 
 const onEbay = (url: string) => {
   try {
@@ -263,6 +269,7 @@ function toSource(it: BrowseItem): CompsSource {
     shipping: shippingPrice,
     total: shippingPrice === undefined ? undefined : price + shippingPrice,
     condition: it.conditionId || "unknown",
+    ...(EBAY_PICTURE.test(it.image?.imageUrl ?? "") ? { image: it.image!.imageUrl } : {}),
   };
 }
 
@@ -271,6 +278,8 @@ function toSource(it: BrowseItem): CompsSource {
 export async function searchComps(
   appToken: string,
   listing: ListingResult,
+  /** Up to two of her photos, base64, for eBay's search by photo. */
+  photos: string[] = [],
 ): Promise<CompsSummary> {
   // Up to five free searches, the most exact first (Olya, 24 Dec 2026).
   const profile = matchProfile(listing);
@@ -296,6 +305,9 @@ export async function searchComps(
     listing.condition,
     listing.size,
     listing.item_type,
+    listing.description,
+    listing.category_id,
+    photos.map((x) => `${x.length}:${x.slice(-60)}`),
     listing.item_specifics?.UPC,
     listing.item_specifics?.EAN,
     EBAY_CURRENCY,
@@ -305,11 +317,14 @@ export async function searchComps(
   if (cached && cached.expiresAt > Date.now()) return cached.summary;
   // No category: her cards' categories and other sellers' differ too often,
   // and the title already has to name the kind of item.
+  // Her model by its name or number is shown new and pre-owned; only the
+  // figures keep to her kind of condition (filterComps).
+  const names = new Set([...profile.codes, ...profile.name]);
   const paramsFor = (q: string) =>
     new URLSearchParams({
       q,
       limit: "100",
-      filter: `buyingOptions:{FIXED_PRICE},conditions:{${wantNew ? "NEW" : "USED"}},priceCurrency:${EBAY_CURRENCY}`,
+      filter: `buyingOptions:{FIXED_PRICE},${[...titleWords(q)].some((w) => names.has(w)) ? "" : `conditions:{${wantNew ? "NEW" : "USED"}},`}priceCurrency:${EBAY_CURRENCY}`,
     });
   const requestSearch = async (p: URLSearchParams) => {
     const resp = await boundedFetch(`${EBAY_BROWSE_SEARCH}?${p}`, {
@@ -327,6 +342,11 @@ export async function searchComps(
   const gtin = [listing.item_specifics?.UPC, listing.item_specifics?.EAN].find(
     (x) => x && /^\d{8,14}$/.test(x),
   );
+  // Asked beside the words; without an answer the words alone still count.
+  const byPhoto: Promise<PhotoHit<BrowseItem>[]> = searchByPhoto<BrowseItem>(appToken, listing, photos, profile).catch((e) => {
+    console.warn(`[ebay/comps] search by photo failed: ${(e as Error).message}`);
+    return [];
+  });
   let gtinMatched = false;
   let items: BrowseItem[] = [];
   if (gtin) {
@@ -369,6 +389,30 @@ export async function searchComps(
     ? priced
     : closest(priced.map((item) => ({ item, title: String(item.title || ""), level: levels.get(item.itemId!) ?? null })), profile);
   const sources = near.map(toSource).filter((it) => onEbay(it.url));
+  // To look at, any condition and size: first her model by its name or number,
+  // then what eBay finds by her photo (26 Dec 2026).
+  const usable = (it: BrowseItem) =>
+    Number(it.price?.value) > 0 && it.price?.currency === EBAY_CURRENCY && !BAD_COMP_TITLE_RE.test(String(it.title || "")) && onEbay(String(it.itemWebUrl));
+  const photoHits = (await byPhoto).filter((h) => usable(h.item));
+  const isSame = (title: string) => matchLevel(title, profile) === "same";
+  const shown = new Set<string>();
+  const once = (it: BrowseItem) => {
+    const twin = `${String(it.title).toLowerCase().trim()}|${it.price?.value}`;
+    return !shown.has(it.itemId!) && !shown.has(twin) && Boolean(shown.add(it.itemId!) && shown.add(twin));
+  };
+  const same = [
+    ...(gtinMatched ? near : []),
+    ...rankByLook(photoHits.filter((h) => isSame(h.title)), profile).map((h) => h.item),
+    ...distinct.filter((it) => isSame(String(it.title || ""))),
+  ]
+    .filter((it) => usable(it) && once(it))
+    .slice(0, SAME_UP_TO)
+    .map(toSource);
+  const looks = rankByLook(photoHits.filter((h) => !isSame(h.title)), profile)
+    .map((h) => h.item)
+    .filter(once)
+    .slice(0, LOOKS_UP_TO)
+    .map(toSource);
   // Too few close ones: the nearest of the same brand and kind, to look at.
   const taken = new Set(sources.map((x) => x.id));
   const more =
@@ -395,6 +439,9 @@ export async function searchComps(
     level,
     sources,
     more,
+    same,
+    looks,
+    model: profile.model,
     checkedAt: new Date().toISOString(),
     matchBasis: gtinMatched
       ? "GTIN-matched asking prices"

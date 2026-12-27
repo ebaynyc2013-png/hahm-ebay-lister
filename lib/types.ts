@@ -178,6 +178,8 @@ export interface CompsSource {
   shipping?: number;
   total?: number;
   condition: string;
+  /** The listing's own picture on eBay, to compare with hers (26 Dec 2026). */
+  image?: string;
 }
 
 export interface CompsSummary {
@@ -187,6 +189,12 @@ export interface CompsSummary {
   sources?: CompsSource[];
   /** The same brand and kind only: to look at, never counted into the figures (24 Dec 2026). */
   more?: CompsSource[];
+  /** Listings whose title carries her model's name or number, in any size and condition (26 Dec 2026). */
+  same?: CompsSource[];
+  /** What eBay finds by her photo. Alike, not proven the same: shown with pictures to compare. */
+  looks?: CompsSource[];
+  /** Her model's name or number, as looked for; empty when it is not known. */
+  model?: string[];
   checkedAt?: string;
   matchBasis?: string;
   query: string;
