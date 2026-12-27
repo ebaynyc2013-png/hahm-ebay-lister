@@ -19,20 +19,26 @@ import { boundedFetch } from "@/lib/network";
 
 import { EBAY_CURRENCY, EBAY_MARKETPLACE_ID } from "./config";
 import { categoryAspects } from "./taxonomy";
-import { brandSpellings, isHerKind, isOwnListing, otherLabel, otherWorthSeen, titleWords, type MatchProfile } from "./price-match";
+import { brandSpellings, isHerKind, isOtherBox, isOwnListing, otherLabel, otherWorthSeen, titleWords, type MatchProfile } from "./price-match";
 import type { ListingResult } from "@/lib/types";
 
 const SEARCH_BY_IMAGE = "https://api.ebay.com/buy/browse/v1/item_summary/search_by_image";
 /** eBay gives up to 200; without her brand in the filter most are other brands. */
 const PER_PHOTO = 200;
-/** This many nearest of all eBay stand first; the list inside her category follows. */
-const WIDE_FIRST = 5;
+/** This many nearest to her first photo stand first; the list by words and photos follows. */
+const NEAREST_FIRST = 5;
+/** Fewer than this under her brand in her category: ask there without the brand filter. */
+const TOO_FEW = 3;
+/** One word in just one title ("twisted") says no more than this. */
+const RAREST = 3;
 
 export interface PhotoHit<T> {
   item: T;
   title: string;
   /** Place in eBay's own order, the most alike first. */
   rank: number;
+  /** That place for her first photo alone. */
+  first?: number;
 }
 
 export interface PhotoFinds<T> {
@@ -77,29 +83,27 @@ function isTwin(a: PhotoHit<Found>, b: PhotoHit<Found>): boolean {
 }
 
 /**
- * The list she sees: what looks most like her first photo in all of eBay; in
- * the second place the listing that says most of her rare words, so that a
- * brown "Studded Buckle" pump does not sink below plain black ones; then the
- * list inside her category.
+ * The list she sees: what looks most like her first photo, in all of eBay and
+ * then in her category; in the second place the listing that says most of her
+ * rare words, so that a brown "Studded Buckle" pump does not sink below plain
+ * black ones; then the rest by words and photos together.
  */
 export function orderFinds<T extends Found>({ wide, near }: PhotoFinds<T>, p: MatchProfile): PhotoHit<T>[] {
   const pool = [...near, ...wide];
-  const weight = wordWeights(pool.map((h) => titleWords(h.title)), p);
+  const weight = new Map([...wordWeights(pool.map((h) => titleWords(h.title)), p)].map(([w, x]) => [w, Math.min(x, RAREST)]));
   const says = pool.map((h) => ({ h, s: sayMine(titleWords(h.title), weight) })).sort((a, b) => b.s - a.s);
   const worded = says.length && says[0].s > 0 ? [says[0].h] : [];
   const out: PhotoHit<T>[] = [];
-  const put = (list: PhotoHit<T>[], most = Infinity) => {
-    let n = 0;
+  const put = (list: PhotoHit<T>[], upTo = Infinity) => {
     for (const h of list) {
-      if (n >= most) return;
-      if (out.some((x) => isTwin(x, h))) continue;
-      out.push(h);
-      n++;
+      if (out.length >= upTo) return;
+      if (!out.some((x) => isTwin(x, h))) out.push(h);
     }
   };
-  put(wide, 1);
+  const nearest = [...wide, ...near.filter((h) => h.first !== undefined).sort((a, b) => a.first! - b.first!)];
+  put(nearest, 1);
   put(worded);
-  put(wide, WIDE_FIRST - 1);
+  put(nearest, NEAREST_FIRST + 1);
   put(rankByLook(near, p));
   put(wide);
   return out;
@@ -114,11 +118,11 @@ export async function searchByPhoto<T extends Found>(token: string, listing: Lis
     category && p.brand.length
       ? brandSpellings((await categoryAspects(category).catch(() => [])).find((a) => a.name === "Brand")?.values ?? [], String(listing.brand ?? ""))
       : [];
-  const ask = async (image: string, inCategory: boolean): Promise<T[]> => {
+  const ask = async (image: string, inCategory: boolean, ofBrand = true): Promise<T[]> => {
     const q = new URLSearchParams({ limit: String(PER_PHOTO), filter: `buyingOptions:{FIXED_PRICE},priceCurrency:${EBAY_CURRENCY}` });
     if (inCategory) {
       q.set("category_ids", category);
-      if (brands.length) q.set("aspect_filter", `categoryId:${category},Brand:{${brands.map((b) => b.replace(/([|{},\\])/g, "\\$1")).join("|")}}`);
+      if (brands.length && ofBrand) q.set("aspect_filter", `categoryId:${category},Brand:{${brands.map((b) => b.replace(/([|{},\\])/g, "\\$1")).join("|")}}`);
     }
     const r = await boundedFetch(`${SEARCH_BY_IMAGE}?${q}`, {
       method: "POST",
@@ -137,18 +141,25 @@ export async function searchByPhoto<T extends Found>(token: string, listing: Lis
   if ([everywhere, ...inside].every((a) => a.status === "rejected")) throw (everywhere as PromiseRejectedResult).reason;
   const pick = (answers: PromiseSettledResult<T[]>[], fits: (title: string) => boolean): PhotoHit<T>[] => {
     const best = new Map<string, PhotoHit<T>>();
-    for (const a of answers)
+    for (const [k, a] of answers.entries())
       if (a.status === "fulfilled")
         a.value.forEach((item, rank) => {
           const title = String(item.title || "");
           if (!item.itemId || isOwnListing(title, p) || otherLabel(title, p) || otherWorthSeen(title, p) || !fits(title)) return;
           const twin = `${title.toLowerCase().trim()}|${item.price?.value}`;
           const known = best.get(twin);
-          if (!known || rank < known.rank) best.set(twin, { item, title, rank });
+          const first = known?.first ?? (k === 0 ? rank : undefined);
+          best.set(twin, known && known.rank <= rank ? { ...known, first } : { item, title, rank, first });
         });
     return [...best.values()].sort((a, b) => a.rank - b.rank);
   };
   // Her brand by eBay's own field, or else by the title.
-  const named = (title: string) => brands.length > 0 || p.brand.every((w) => titleWords(title).has(w));
-  return { wide: pick([everywhere], (t) => isHerKind(t, p)), near: pick(inside, named) };
+  const named = (title: string) => p.brand.every((w) => titleWords(title).has(w));
+  let near = pick(inside, (t) => (brands.length > 0 || named(t)) && !isOtherBox(t, p));
+  // eBay knows her "Kenneth Cole New York" boots, and gives none by photo.
+  if (brands.length && near.length < TOO_FEW) {
+    const more = pick(await Promise.allSettled([ask(photos[0], true, false)]), named);
+    near = [...near, ...more.filter((h) => !near.some((x) => x.item.itemId === h.item.itemId))];
+  }
+  return { wide: pick([everywhere], (t) => isHerKind(t, p) && !isOtherBox(t, p)), near };
 }
