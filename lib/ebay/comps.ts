@@ -11,7 +11,7 @@ import { boundedFetch } from "@/lib/network";
 
 import { EBAY_CURRENCY, EBAY_MARKETPLACE_ID } from "./config";
 import type { CompsSource, CompsSummary, ListingResult } from "@/lib/types";
-import { rankByLook, searchByPhoto, type PhotoHit } from "./photo-match";
+import { orderFinds, searchByPhoto, type PhotoFinds } from "./photo-match";
 import { closest, isOwnListing, looseScore, matchLevel, matchProfile, matchQueries, otherLabel, titleWords, type MatchLevel } from "./price-match";
 
 const EBAY_BROWSE_SEARCH =
@@ -160,6 +160,7 @@ interface BrowseItem {
   conditionId?: string;
   itemGroupType?: string;
   image?: { imageUrl?: string };
+  seller?: { username?: string };
 }
 
 export function filterComps(
@@ -343,9 +344,9 @@ export async function searchComps(
     (x) => x && /^\d{8,14}$/.test(x),
   );
   // Asked beside the words; without an answer the words alone still count.
-  const byPhoto: Promise<PhotoHit<BrowseItem>[]> = searchByPhoto<BrowseItem>(appToken, listing, photos, profile).catch((e) => {
+  const byPhoto: Promise<PhotoFinds<BrowseItem>> = searchByPhoto<BrowseItem>(appToken, listing, photos, profile).catch((e) => {
     console.warn(`[ebay/comps] search by photo failed: ${(e as Error).message}`);
-    return [];
+    return { wide: [], near: [] };
   });
   let gtinMatched = false;
   let items: BrowseItem[] = [];
@@ -393,7 +394,11 @@ export async function searchComps(
   // then what eBay finds by her photo (26 Dec 2026).
   const usable = (it: BrowseItem) =>
     Number(it.price?.value) > 0 && it.price?.currency === EBAY_CURRENCY && !BAD_COMP_TITLE_RE.test(String(it.title || "")) && onEbay(String(it.itemWebUrl));
-  const photoHits = (await byPhoto).filter((h) => usable(h.item));
+  const finds = await byPhoto;
+  const photoHits = orderFinds(
+    { wide: finds.wide.filter((h) => usable(h.item)), near: finds.near.filter((h) => usable(h.item)) },
+    profile,
+  );
   const isSame = (title: string) => matchLevel(title, profile) === "same";
   const shown = new Set<string>();
   const once = (it: BrowseItem) => {
@@ -402,13 +407,14 @@ export async function searchComps(
   };
   const same = [
     ...(gtinMatched ? near : []),
-    ...rankByLook(photoHits.filter((h) => isSame(h.title)), profile).map((h) => h.item),
+    ...photoHits.filter((h) => isSame(h.title)).map((h) => h.item),
     ...distinct.filter((it) => isSame(String(it.title || ""))),
   ]
     .filter((it) => usable(it) && once(it))
     .slice(0, SAME_UP_TO)
     .map(toSource);
-  const looks = rankByLook(photoHits.filter((h) => !isSame(h.title)), profile)
+  const looks = photoHits
+    .filter((h) => !isSame(h.title))
     .map((h) => h.item)
     .filter(once)
     .slice(0, LOOKS_UP_TO)

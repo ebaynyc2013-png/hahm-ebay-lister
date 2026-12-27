@@ -306,6 +306,19 @@ export function otherWorth(title: string, p: MatchProfile): boolean {
   return p.jewelry && PRECIOUS.some((w) => t.has(w) !== p.known.has(w));
 }
 
+/**
+ * The same for what is found by her photo and shown with its picture: only what
+ * a listing names and hers does not. The twin of her necklace says 18K where
+ * hers says 14K, and a title that leaves the gold out is still that necklace.
+ */
+export function otherWorthSeen(title: string, p: MatchProfile): boolean {
+  if (!p.jewelry) return false;
+  const t = titleWords(title);
+  const gold = /\b(?:10|14|18|22)\s?k(?:t|yg|wg|rg|y|w|g)?\b|\b(?:585|750)\b/i.test(title);
+  const hersGold = ["14k", "18k", "10k"].some((k) => p.known.has(k));
+  return (gold && !hersGold) || ["platinum", "diamond"].some((w) => t.has(w) && !p.known.has(w));
+}
+
 /** The words of a title in the spelling used for comparing. */
 export const titleWords = (title: string): Set<string> => new Set(words(title).flatMap((w) => [w, same(w)]));
 
