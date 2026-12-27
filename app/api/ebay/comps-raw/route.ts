@@ -3,6 +3,7 @@ import { guardApiRequest, safeErrorResponse } from "@/lib/api-guard";
 import { EBAY_CURRENCY, EBAY_MARKETPLACE_ID, isEbayAppConfigured } from "@/lib/ebay/config";
 import { appToken } from "@/lib/ebay/taxonomy";
 import { searchComps } from "@/lib/ebay/comps";
+import { orderFinds, searchByPhoto } from "@/lib/ebay/photo-match";
 import { matchLevel, matchProfile, matchQueries } from "@/lib/ebay/price-match";
 import { boundedFetch } from "@/lib/network";
 import type { ListingResult } from "@/lib/types";
@@ -42,6 +43,17 @@ export async function POST(req: NextRequest) {
     const comps = await searchComps(token, body.listing, pictures.slice(0, 2));
     const ms = Date.now() - started;
     const profile = matchProfile(body.listing);
+    // Which place each find has in the two searches by photo (26 Dec 2026).
+    const finds = pictures.length ? await searchByPhoto<Record<string, any>>(token, body.listing, pictures.slice(0, 2), profile).catch((e) => String(e)) : undefined;
+    const photo =
+      finds && typeof finds !== "string"
+        ? {
+            wide: finds.wide.slice(0, 30).map((h) => [h.rank, h.title, h.item.price?.value]),
+            near: finds.near.slice(0, 40).map((h) => [h.rank, h.title, h.item.price?.value]),
+            total: [finds.wide.length, finds.near.length],
+            order: orderFinds(finds, profile).slice(0, 12).map((h) => h.title),
+          }
+        : finds;
     const raw = await Promise.all(
       (body.queries ?? []).slice(0, 5).map(async (x) => {
         const p = new URLSearchParams({
@@ -79,6 +91,7 @@ export async function POST(req: NextRequest) {
       comps,
       raw,
       ms,
+      photo,
       limits,
       words: { name: profile.name, core: profile.core, codes: profile.codes, kind: profile.kind, queries: matchQueries(body.listing, profile) },
     });
