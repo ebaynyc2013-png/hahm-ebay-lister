@@ -171,7 +171,10 @@ export function matchProfile(l: ListingResult): MatchProfile {
   const title = words(l.title).map(same);
   const phrases = (l.search_terms ?? []).map((t) => words(t).map(same));
   const sizeWords = new Set([...words(l.size), ...words(val("Size"))]);
-  const model = [val("Model"), val("MPN"), val("Style Code")].filter((v) => v && !/^(?:unknown|n\/?a|does not apply)$/i.test(v.trim()));
+  const model = [val("Model"), val("MPN"), val("Style Code")].filter(
+    // An RN or CA number names the maker of a garment, not its model.
+    (v) => v && !/^(?:unknown|n\/?a|does not apply|none)$/i.test(v.trim()) && !/^(?:rn|ca|wpl)[\s#:.]*\d+$/i.test(v.trim()),
+  );
   const codes = [...new Set(model.flatMap(words).filter(isCode))];
   const skip = (w: string) => brand.includes(w) || kind.includes(w) || sizeWords.has(w) || codes.includes(w);
   const inPhrases = new Set(phrases.flat());
