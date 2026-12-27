@@ -314,10 +314,14 @@ export function otherWorth(title: string, p: MatchProfile): boolean {
 export function otherWorthSeen(title: string, p: MatchProfile): boolean {
   if (!p.jewelry) return false;
   const t = titleWords(title);
-  const gold = /\b(?:10|14|18|22)\s?k(?:t|yg|wg|rg|y|w|g)?\b|\b(?:585|750)\b/i.test(title);
+  const gold = /\b(?:10|14|18|22)\s?k(?:t|yg|wg|rg|y|w|g)?\b|\b(?:10|14|18|22)[\s-]?karat\b|\b(?:585|750)\b/i.test(title);
   const hersGold = ["14k", "18k", "10k"].some((k) => p.known.has(k));
   return (gold && !hersGold) || ["platinum", "diamond"].some((w) => t.has(w) && !p.known.has(w));
 }
+
+/** A pill box in the shape of a compact is not a powder compact. */
+export const isOtherBox = (title: string, p: MatchProfile): boolean =>
+  ["compact", "case"].some((k) => p.kind.includes(k)) && /\b(?:pill|trinket|snuff|ring|music)\s?box/i.test(title) && !/\bbox\b/.test(p.ownText);
 
 /** The words of a title in the spelling used for comparing. */
 export const titleWords = (title: string): Set<string> => new Set(words(title).flatMap((w) => [w, same(w)]));
