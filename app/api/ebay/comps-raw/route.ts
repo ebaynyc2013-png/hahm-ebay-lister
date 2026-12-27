@@ -35,9 +35,13 @@ export async function POST(req: NextRequest) {
         pictures.push(Buffer.from(await (await boundedFetch(u)).arrayBuffer()).toString("base64"));
     const byPhoto = [];
     for (const image of pictures.slice(0, 3)) {
-      for (const category of [undefined, body.listing.category_id]) {
-        const p = new URLSearchParams({ limit: "50", filter: `buyingOptions:{FIXED_PRICE},priceCurrency:${EBAY_CURRENCY}` });
+      const b = String(body.listing.item_specifics?.Brand || body.listing.brand || "").trim();
+      const brands = [...new Set([b, b.replace(/^(\w+)\s+\1\b/i, "$1")])].filter(Boolean);
+      for (const [category, brand] of [[body.listing.category_id, false], [body.listing.category_id, true]] as const) {
+        const p = new URLSearchParams({ limit: brand ? "100" : "200", filter: `buyingOptions:{FIXED_PRICE},priceCurrency:${EBAY_CURRENCY}` });
         if (category) p.set("category_ids", String(category));
+        if (category && brand && brands.length) p.set("aspect_filter", `categoryId:${category},Brand:{${brands.join("|")}}`);
+        const started = Date.now();
         const r = await boundedFetch(`https://api.ebay.com/buy/browse/v1/item_summary/search_by_image?${p}`, {
           method: "POST",
           headers: {
@@ -50,7 +54,8 @@ export async function POST(req: NextRequest) {
         });
         const d = await r.json().catch(() => null);
         byPhoto.push({
-          category,
+          category: brand ? `brand ${brands.join("|")}` : category,
+          ms: Date.now() - started,
           status: r.status,
           errors: d?.errors?.map((e: { errorId?: number; message?: string }) => `${e.errorId} ${e.message}`),
           total: d?.total ?? 0,
