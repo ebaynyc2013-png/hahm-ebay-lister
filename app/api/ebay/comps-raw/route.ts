@@ -33,42 +33,14 @@ export async function POST(req: NextRequest) {
     for (const u of (body.imageUrls ?? []).slice(0, 2))
       if (new URL(u).hostname === "i.ebayimg.com")
         pictures.push(Buffer.from(await (await boundedFetch(u)).arrayBuffer()).toString("base64"));
-    const byPhoto = [];
-    for (const image of pictures.slice(0, 3)) {
-      const b = String(body.listing.item_specifics?.Brand || body.listing.brand || "").trim();
-      const brands = [...new Set([b, b.replace(/^(\w+)\s+\1\b/i, "$1")])].filter(Boolean);
-      for (const [category, brand] of [[body.listing.category_id, false], [body.listing.category_id, true]] as const) {
-        const p = new URLSearchParams({ limit: brand ? "100" : "200", filter: `buyingOptions:{FIXED_PRICE},priceCurrency:${EBAY_CURRENCY}` });
-        if (category) p.set("category_ids", String(category));
-        if (category && brand && brands.length) p.set("aspect_filter", `categoryId:${category},Brand:{${brands.join("|")}}`);
-        const started = Date.now();
-        const r = await boundedFetch(`https://api.ebay.com/buy/browse/v1/item_summary/search_by_image?${p}`, {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${token}`,
-            Accept: "application/json",
-            "Content-Type": "application/json",
-            "X-EBAY-C-MARKETPLACE-ID": EBAY_MARKETPLACE_ID,
-          },
-          body: JSON.stringify({ image }),
-        });
-        const d = await r.json().catch(() => null);
-        byPhoto.push({
-          category: brand ? `brand ${brands.join("|")}` : category,
-          ms: Date.now() - started,
-          status: r.status,
-          errors: d?.errors?.map((e: { errorId?: number; message?: string }) => `${e.errorId} ${e.message}`),
-          total: d?.total ?? 0,
-          items: ((d?.itemSummaries ?? []) as Record<string, any>[]).map((it) => ({ id: it.itemId, t: it.title, p: Number(it.price?.value), c: it.conditionId, img: it.image?.imageUrl, cat: it.leafCategoryIds?.[0] })),
-        });
-      }
-    }
+    const started = Date.now();
     const limits = pictures.length
       ? await boundedFetch("https://api.ebay.com/developer/analytics/v1_beta/rate_limit/?api_context=buy&api_name=browse", { headers: { Authorization: `Bearer ${token}`, Accept: "application/json" } })
           .then(async (r) => ({ status: r.status, body: await r.json().catch(() => null) }))
           .catch((e) => ({ status: 0, body: String(e) }))
       : undefined;
-    const comps = await searchComps(token, body.listing);
+    const comps = await searchComps(token, body.listing, pictures.slice(0, 2));
+    const ms = Date.now() - started;
     const profile = matchProfile(body.listing);
     const raw = await Promise.all(
       (body.queries ?? []).slice(0, 5).map(async (x) => {
@@ -106,7 +78,7 @@ export async function POST(req: NextRequest) {
       ok: true,
       comps,
       raw,
-      byPhoto,
+      ms,
       limits,
       words: { name: profile.name, core: profile.core, codes: profile.codes, kind: profile.kind, queries: matchQueries(body.listing, profile) },
     });

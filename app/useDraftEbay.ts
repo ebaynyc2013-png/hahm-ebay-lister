@@ -8,7 +8,7 @@ import type { CategoryOption, ItemGroup, Photo } from "@/lib/types";
 import type { AccountOptions } from "@/lib/ebay/publish";
 import { applyShippingDefaults } from "@/lib/shipping-defaults";
 import { apiPost } from "@/lib/api-client";
-import { similarKey, similarToSearch } from "@/lib/similar-listings";
+import { similarKey, similarPhotos, similarToSearch } from "@/lib/similar-listings";
 import { categorySearchFrom, restartForCategory, wordsToSearch } from "@/lib/category-words";
 
 // She stopped typing the title: long enough not to search mid-word.
@@ -56,15 +56,18 @@ export function useDraftEbay(
   }, [g.id, search?.key]);
   // Similar eBay listings under Price: asked once for her words, free, also on
   // drafts written before; the old list stays until the new answer (24 Dec 2026).
-  const similar = similarToSearch(g);
+  const photosFor = (x: ItemGroup) => similarPhotos(x, photoById);
+  const similar = similarToSearch(g, photosFor(g));
   const [similarAsk, setSimilarAsk] = useState<"" | "looking" | "failed">("");
   useEffect(() => {
     setSimilarAsk(similar ? "looking" : "");
     if (!similar) return;
     const timer = setTimeout(async () => {
-      const stillHers = () => latest.current.id === g.id && similarToSearch(latest.current) === similar;
+      const stillHers = () => latest.current.id === g.id && similarToSearch(latest.current, photosFor(latest.current)) === similar;
       try {
-        const d = await (await apiPost("/api/ebay/comps", { listing: latest.current.listing })).json();
+        const d = await (
+          await apiPost("/api/ebay/comps", { listing: latest.current.listing, photos: photosFor(latest.current).map((p) => p.image) })
+        ).json();
         if (!stillHers()) return;
         if (!d.ok || !d.comps) return setSimilarAsk("failed");
         onGroupEdit(g.id, { comps: d.comps, compsStatus: d.comps.ok ? "ready" : "unavailable", compsFor: similar });
@@ -214,14 +217,15 @@ export function useDraftEbay(
     setBusy(true);
     setError("");
     try {
-      const r = await apiPost("/api/ebay/comps", { listing: l });
+      const photos = photosFor(g);
+      const r = await apiPost("/api/ebay/comps", { listing: l, photos: photos.map((p) => p.image) });
       const d = await r.json();
       if (!d.ok) throw new Error(d.error);
       if (latest.current.listing !== l) return;
       onGroupEdit(g.id, {
         comps: d.comps,
         compsStatus: d.comps?.ok ? "ready" : "unavailable",
-        compsFor: similarKey(l),
+        compsFor: similarKey(l, photos),
       });
     } catch (e) {
       setError((e as Error).message);

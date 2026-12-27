@@ -55,7 +55,7 @@ import { offerChoice } from "@/lib/offers";
 const ACCOUNT_KEY = "listing-writer:ebay-account";
 import { ModelSelector } from "./ModelSelector";
 import { ReviewBoard } from "./ReviewBoard";
-import { similarKey } from "@/lib/similar-listings";
+import { similarKey, similarPhotos } from "@/lib/similar-listings";
 import { DraftScreen } from "./DraftScreen";
 import { PhotoViewer, openOnKey } from "./PhotoViewer";
 import { DraftsButton } from "./DraftsButton";
@@ -1624,8 +1624,12 @@ export default function Home() {
         // background and silently stays hidden if it can't answer.
         void (async () => {
           try {
+            const card = groupsRef.current.find((x) => x.id === groupId);
+            const photos = card ? similarPhotos(card, (id) => photosRef.current.find((p) => p.id === id)) : [];
+            const key = similarKey(researchListing, photos);
             const res = await apiPost("/api/ebay/comps", {
               listing: researchListing,
+              photos: photos.map((p) => p.image),
             });
             const d = (await readJson(res)) as {
               ok?: boolean;
@@ -1634,8 +1638,8 @@ export default function Home() {
             if (d.ok && d.comps) {
               setGroups((prev) =>
                 prev.map((g) =>
-                  g.id === groupId && g.listing && similarKey(g.listing) === similarKey(researchListing)
-                    ? { ...g, comps: d.comps, compsStatus: d.comps?.ok ? "ready" : "unavailable", compsFor: similarKey(researchListing) }
+                  g.id === groupId && g.listing && similarKey(g.listing, photos) === key
+                    ? { ...g, comps: d.comps, compsStatus: d.comps?.ok ? "ready" : "unavailable", compsFor: key }
                     : g,
                 ),
               );

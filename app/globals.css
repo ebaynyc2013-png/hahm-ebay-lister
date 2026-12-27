@@ -2496,13 +2496,44 @@ input.no-spin::-webkit-inner-spin-button {
   font-weight: bold;
 }
 .draft-screen .similar-ebay ul {
-  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 10px;
+  margin: 4px 0 10px;
   padding: 0;
   list-style: none;
 }
-.draft-screen .similar-ebay li {
-  padding: 3px 0;
+.draft-screen .similar-ebay a {
+  display: block;
+  color: inherit;
+  text-decoration: none;
+}
+.draft-screen .similar-ebay img,
+.draft-screen .similar-ebay .no-picture {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  aspect-ratio: 1;
+  margin-bottom: 4px;
+  object-fit: contain;
+  background: #fff;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  color: #6b655c;
+}
+.draft-screen .similar-ebay .ship {
+  display: block;
+  color: #6b655c;
+  font-size: 13px;
+}
+.draft-screen .similar-ebay .name {
+  display: block;
+  color: var(--green);
+  text-decoration: underline;
   overflow-wrap: anywhere;
+  font-size: 13px;
+  line-height: 1.3;
 }
 
 /* "Save to History" at the bottom of the draft (12 Nov 2026). */

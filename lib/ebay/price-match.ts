@@ -18,6 +18,7 @@
 //
 // Plain functions: no storage, no network.
 
+import { AESTHETICS } from "@/lib/aesthetics";
 import type { ListingResult } from "@/lib/types";
 
 const words = (v: unknown): string[] =>
@@ -121,6 +122,9 @@ const FABRICS = "suede leather wool silk viscose cotton cashmere velvet denim li
 // Another kind of footwear than hers, even when its title also says "heels".
 const FOOTWEAR = "boot boots bootie booties sandal sandals sneaker sneakers loafer loafers flats mule mules wedge wedges clog clogs slippers".split(" ");
 
+// "Horton" is a name; "Goth" and "Coquette" at the end of a title are a look.
+const LOOKS = new Set(AESTHETICS.flatMap((a) => [a.name, ...(a.aliases ?? [])]).flatMap(words));
+
 const kindOf = (w: string) => KINDS.find((row) => row.includes(w));
 const KEY_CASE = /^key(?:ring|chain|holder|case|fob|pouch|wallet)$/;
 const JEWELRY = ["ring", "earring", "necklace", "bracelet", "brooch"];
@@ -133,6 +137,10 @@ export interface MatchProfile {
   codes: string[];
   /** The item's own name: radiant elegance; bonbi. */
   name: string[];
+  /** That name or number as she wrote it, to show why a listing counts as the same model. */
+  model: string[];
+  /** Every word her title and search phrases say of it, for telling listings apart. */
+  telling: string[];
   /** Its telling words: black, suede, studded, buckle, pointed. */
   core: string[];
   /** Everything known about it, to see what a listing has that hers does not. */
@@ -172,8 +180,24 @@ export function matchProfile(l: ListingResult): MatchProfile {
   if (both.length < 2) both = [...new Set([...both, ...phrases.flat().filter((w) => !skip(w) && w.length > 2)])];
   // A short model name ("R5", "Flynn") is part of the name.
   const shortModel = model.flatMap((m) => (words(m).length <= 2 ? words(m) : [])).filter((w) => !isCode(w) && !/^\d+$/.test(w));
+  const isName = (w: string) => !DESCRIBES.has(w) && !LOOKS.has(w) && !/^\d+$/.test(w) && w.length > 2;
+  // A word she typed into the title herself: it stands in nothing else the
+  // program wrote ("Horton", 26 Dec 2026). The first line of the description
+  // is the title again, and the last ones are tags.
+  const lines = String(l.description ?? "").split("\n").filter((x) => x.trim());
+  const written = new Set(
+    [
+      ...lines.slice(1).filter((x) => !x.trim().startsWith("#")),
+      ...Object.values(spec).map((v) => (Array.isArray(v) ? v.join(" ") : v)),
+      ...(l.seo_keywords ?? []),
+      ...(l.key_features ?? []),
+    ].flatMap((v) => words(v).map(same)),
+  );
+  const typed = lines.length > 1 ? title.filter((w) => isName(w) && !skip(w) && !inPhrases.has(w) && !written.has(w)) : [];
   // Without a brand there is no telling whose model a word names.
-  const name = noBrand ? [] : [...new Set([...shortModel, ...both.filter((w) => !DESCRIBES.has(w) && !/^\d+$/.test(w) && w.length > 2)])];
+  const name = noBrand ? [] : [...new Set([...shortModel, ...(typed.length ? typed : both.filter(isName))])];
+  const asWritten = (w: string) =>
+    `${l.title ?? ""} ${model.join(" ")} ${(l.search_terms ?? []).join(" ")}`.split(/[^\p{L}\p{N}'’-]+/u).find((x) => words(x).map(same).join("") === w) ?? w;
   const known = new Set(
     [...title, ...phrases.flat(), ...words(l.material).map(same), ...Object.values(spec).flatMap((v) => words(Array.isArray(v) ? v.join(" ") : v).map(same))],
   );
@@ -183,6 +207,8 @@ export function matchProfile(l: ListingResult): MatchProfile {
     kind,
     codes,
     name,
+    model: codes.length ? codes.map((c) => c.toUpperCase()) : name.map(asWritten),
+    telling: [...new Set([...title, ...phrases.flat()])].filter((w) => !skip(w) && w.length > 2 && !/^\d+$/.test(w) && !["women", "womens", "with", "and", "size", "the", "for"].includes(w)),
     core: both.filter((w) => !/^\d+$/.test(w)),
     known,
     jewelry,
@@ -272,6 +298,37 @@ export function matchLevel(title: string, p: MatchProfile): MatchLevel {
 // Solid gold, platinum and diamonds: a piece with them is worth something else.
 const PRECIOUS = ["14k", "18k", "10k", "platinum", "diamond"];
 
+export function otherWorth(title: string, p: MatchProfile): boolean {
+  const t = new Set(words(title).flatMap((w) => [w, same(w)]));
+  return p.jewelry && PRECIOUS.some((w) => t.has(w) !== p.known.has(w));
+}
+
+/** The words of a title in the spelling used for comparing. */
+export const titleWords = (title: string): Set<string> => new Set(words(title).flatMap((w) => [w, same(w)]));
+
+/** The listing's title names her brand and her kind of item. */
+export function isHerKind(title: string, p: MatchProfile): boolean {
+  const raw = words(title);
+  return sameBrandAndKind(raw, titleWords(title), p);
+}
+
+/** Of a brand's spellings on eBay ("Chloé", "Michael Kors"), those that are hers. */
+export function brandSpellings(onEbay: string[], brand: string): string[] {
+  const key = (v: string) => [...new Set(words(v).map(same))].filter((w) => !["by", "and", "the", "co", "inc"].includes(w)).sort().join(" ");
+  const hers = key(brand);
+  if (!hers) return [];
+  const exact = onEbay.filter((v) => key(v) === hers);
+  if (exact.length) return exact.slice(0, 5);
+  // "Pucci" is "Emilio Pucci": one word more, never one word less.
+  const own = hers.split(" ");
+  return onEbay
+    .filter((v) => {
+      const k = key(v).split(" ");
+      return k.length === own.length + 1 && own.every((w) => k.includes(w));
+    })
+    .slice(0, 3);
+}
+
 /**
  * How near a listing that is not close enough for the figures still is: the
  * number of her telling words it shares, or null for another brand, another
@@ -282,7 +339,7 @@ export function looseScore(title: string, p: MatchProfile): number | null {
   const raw = words(title);
   const t = new Set([...raw, ...raw.map(same)]);
   if (!p.kind.length || !sameBrandAndKind(raw, t, p) || isOwnListing(title, p) || otherFootwear(t, p)) return null;
-  if (p.jewelry && PRECIOUS.some((w) => t.has(w) !== p.known.has(w))) return null;
+  if (otherWorth(title, p)) return null;
   const telling = [...new Set([...p.core, ...p.name, ...p.colors])];
   const shared = telling.filter((w) => t.has(w)).length;
   if (!p.brand.length && (telling.length < 2 || shared / telling.length < 0.5)) return null;
@@ -331,7 +388,8 @@ export function matchQueries(l: ListingResult, p = matchProfile(l)): string[] {
   const withBrand = (t: string) => (!brand || words(t).some((w) => p.brand.includes(same(w))) ? t : `${brand} ${t}`);
   const out = [
     ...(brand ? p.codes.slice(0, 1).map((c) => join(brand, c.toUpperCase())) : []),
-    ...(p.name.length ? [join(brand, ...p.name.slice(0, 3).map(spelled), kind)] : []),
+    // The name alone: sellers write "Horton Pump" where she writes "Heel".
+    ...(p.name.length ? [join(brand, ...p.name.slice(0, 3).map(spelled))] : []),
     ...(l.search_terms ?? []).slice(0, 2).map(withBrand).map((t) => join(t)),
     ...(p.core.length ? [join(brand, ...p.core.slice(0, 3).map(spelled), kind)] : [join(brand, kind)]),
   ];
