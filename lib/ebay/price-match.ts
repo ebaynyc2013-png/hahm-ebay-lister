@@ -323,6 +323,7 @@ export function brandSpellings(onEbay: string[], brand: string): string[] {
   // as near ("Chloe" is neither "Chase + Chloe" nor "See by Chloé").
   const own = hers.split(" ");
   const near = onEbay.filter((v) => {
+    if (/[+&]|\b(?:and|by|x)\b/i.test(v)) return false;
     const k = key(v).split(" ");
     return k.length === own.length + 1 && own.every((w) => k.includes(w));
   });
@@ -333,7 +334,7 @@ export function brandSpellings(onEbay: string[], brand: string): string[] {
 export function otherLabel(title: string, p: MatchProfile): boolean {
   if (!p.brand.length) return false;
   const plain = title.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-  return new RegExp(`[a-z]\\s*[+&]\\s*${p.brand[0]}\\b`).test(plain);
+  return new RegExp(`[a-z]\\s*(?:[+&]|\\band\\b)\\s*${p.brand[0]}\\b`).test(plain);
 }
 
 /**

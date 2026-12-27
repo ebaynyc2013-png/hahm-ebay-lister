@@ -70,9 +70,10 @@ describe("eBay's search by photo", () => {
     expect(brandSpellings(list, "Pucci")).toEqual(["Emilio Pucci"]);
     expect(brandSpellings(list, "Coach")).toEqual(["Coach"]);
     expect(brandSpellings(list, "Unknown Label")).toEqual([]);
-    expect(brandSpellings(["Chase + Chloe", "See by Chloé"], "Chloe")).toEqual([]);
+    expect(brandSpellings(["Chase + Chloe", "Chase and Chloe"], "Chloe")).toEqual([]);
     const chloe = matchProfile({ title: "Chloe Yellow Leather Sandals", description: "", brand: "Chloe", item_type: "Sandals" } as unknown as ListingResult);
     expect(otherLabel("Chase + Chloe Yellow Block Heel Sandals 6.5", chloe)).toBe(true);
+    expect(otherLabel("Chase and Chloe Women's T-Strap Cutout Shoes", chloe)).toBe(true);
     expect(otherLabel("New Chloé Brown Leather Sandals", chloe)).toBe(false);
   });
 });
