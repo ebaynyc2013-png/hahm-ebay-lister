@@ -12,11 +12,12 @@ import { boundedFetch } from "@/lib/network";
 
 import { EBAY_CURRENCY, EBAY_MARKETPLACE_ID } from "./config";
 import { categoryAspects } from "./taxonomy";
-import { brandSpellings, isHerKind, isOwnListing, otherWorth, titleWords, type MatchProfile } from "./price-match";
+import { brandSpellings, isHerKind, isOwnListing, otherLabel, otherWorth, titleWords, type MatchProfile } from "./price-match";
 import type { ListingResult } from "@/lib/types";
 
 const SEARCH_BY_IMAGE = "https://api.ebay.com/buy/browse/v1/item_summary/search_by_image";
-const PER_PHOTO = 100;
+/** eBay gives up to 200; without her brand in the filter most are other brands. */
+const PER_PHOTO = 200;
 /** Fewer than this in her category: ask once more in all of eBay. */
 const TOO_FEW = 3;
 
@@ -83,7 +84,7 @@ export async function searchByPhoto<T extends { itemId?: string; title?: string;
   const take = (items: T[], sure: boolean) =>
     items.forEach((item, rank) => {
       const title = String(item.title || "");
-      if (!item.itemId || isOwnListing(title, p) || otherWorth(title, p)) return;
+      if (!item.itemId || isOwnListing(title, p) || otherLabel(title, p) || otherWorth(title, p)) return;
       // Her brand by eBay's own field, or else by the title.
       const words = titleWords(title);
       if (!sure && p.brand.length && !p.brand.every((w) => words.has(w))) return;
