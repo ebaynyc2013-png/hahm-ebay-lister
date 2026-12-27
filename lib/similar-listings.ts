@@ -28,7 +28,7 @@ export function similarPhotos(g: Pick<ItemGroup, "photoIds">, photoById: (id: st
 export function similarKey(l: ListingResult, photos: readonly { id: string }[] = []): string {
   const s = l.item_specifics ?? {};
   return [
-    "v3",
+    "v4",
     l.title,
     l.brand,
     l.item_type,
