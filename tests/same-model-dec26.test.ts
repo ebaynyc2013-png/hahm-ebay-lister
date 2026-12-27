@@ -39,6 +39,10 @@ describe("her model by its name", () => {
     const ring = { title: "Pandora Clear CZ Radiant Elegance Ring", description: "", brand: "Pandora", item_type: "Ring", search_terms: ["Pandora Radiant Elegance ring"], item_specifics: { Model: "190986CZ" } } as unknown as ListingResult;
     expect(matchProfile(ring).model).toEqual(["Radiant Elegance", "190986CZ"]);
   });
+  it("is never the RN number of a care label", () => {
+    const top = { title: "Sledge Black Crown Top", description: "", brand: "Sledge", item_type: "T-Shirt", search_terms: ["Sledge crown top"], item_specifics: { MPN: "RN 45136" } } as unknown as ListingResult;
+    expect(matchProfile(top).model).toEqual([]);
+  });
   it("is never an aesthetic at the end of a title", () => {
     expect(matchProfile({ ...pumps, title: `${pumps.title.replace(" Western", "")} Coquette` } as ListingResult).model).toEqual([]);
   });
