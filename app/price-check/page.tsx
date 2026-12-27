@@ -11,6 +11,8 @@ interface Plan {
   name: string;
   listing: ListingResult;
   queries?: unknown[];
+  images?: string[];
+  imageUrls?: string[];
 }
 const PLAN = "price-check:plan";
 const OUT = "price-check:results";
@@ -26,13 +28,21 @@ export default function PriceCheckPage() {
       setPlan([]);
     }
   }, []);
+  // Her own photos, handed over by her main lister's page in the same Chrome.
+  useEffect(() => {
+    const take = (e: MessageEvent) => {
+      if (e.origin === "https://hahm-ebay-lister-beta.vercel.app" && Array.isArray(e.data?.priceCheckPlan)) setPlan(e.data.priceCheckPlan as Plan[]);
+    };
+    window.addEventListener("message", take);
+    return () => window.removeEventListener("message", take);
+  }, []);
   const run = async () => {
     setBusy(true);
-    const out: { id: string; name: string; comps?: CompsSummary; raw?: unknown; words?: unknown; error?: string }[] = [];
+    const out: { id: string; name: string; comps?: CompsSummary; raw?: unknown; words?: unknown; byPhoto?: unknown; limits?: unknown; error?: string }[] = [];
     for (const p of plan) {
-      const res = await apiPost("/api/ebay/comps-raw", { listing: p.listing, queries: p.queries });
-      const d = (await res.json().catch(() => ({}))) as { ok?: boolean; comps?: CompsSummary; raw?: unknown; words?: unknown; error?: string };
-      out.push({ id: p.id, name: p.name, comps: d.comps, raw: d.raw, words: d.words, error: d.ok ? undefined : d.error || String(res.status) });
+      const res = await apiPost("/api/ebay/comps-raw", { listing: p.listing, queries: p.queries, images: p.images, imageUrls: p.imageUrls });
+      const d = (await res.json().catch(() => ({}))) as { ok?: boolean; comps?: CompsSummary; raw?: unknown; words?: unknown; byPhoto?: unknown; limits?: unknown; error?: string };
+      out.push({ id: p.id, name: p.name, comps: d.comps, raw: d.raw, words: d.words, byPhoto: d.byPhoto, limits: d.limits, error: d.ok ? undefined : d.error || String(res.status) });
       setRows([...out]);
       if (res.status === 401) break;
     }
