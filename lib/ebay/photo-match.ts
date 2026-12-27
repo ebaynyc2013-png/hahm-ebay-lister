@@ -27,8 +27,6 @@ const SEARCH_BY_IMAGE = "https://api.ebay.com/buy/browse/v1/item_summary/search_
 const PER_PHOTO = 200;
 /** This many nearest to her first photo stand first; the list by words and photos follows. */
 const NEAREST_FIRST = 5;
-/** Fewer than this under her brand in her category: ask there without the brand filter. */
-const TOO_FEW = 3;
 /** One word in just one title ("twisted") says no more than this. */
 const RAREST = 3;
 
@@ -118,11 +116,11 @@ export async function searchByPhoto<T extends Found>(token: string, listing: Lis
     category && p.brand.length
       ? brandSpellings((await categoryAspects(category).catch(() => [])).find((a) => a.name === "Brand")?.values ?? [], String(listing.brand ?? ""))
       : [];
-  const ask = async (image: string, inCategory: boolean, ofBrand = true): Promise<T[]> => {
+  const ask = async (image: string, inCategory: boolean): Promise<T[]> => {
     const q = new URLSearchParams({ limit: String(PER_PHOTO), filter: `buyingOptions:{FIXED_PRICE},priceCurrency:${EBAY_CURRENCY}` });
     if (inCategory) {
       q.set("category_ids", category);
-      if (brands.length && ofBrand) q.set("aspect_filter", `categoryId:${category},Brand:{${brands.map((b) => b.replace(/([|{},\\])/g, "\\$1")).join("|")}}`);
+      if (brands.length) q.set("aspect_filter", `categoryId:${category},Brand:{${brands.map((b) => b.replace(/([|{},\\])/g, "\\$1")).join("|")}}`);
     }
     const r = await boundedFetch(`${SEARCH_BY_IMAGE}?${q}`, {
       method: "POST",
@@ -155,11 +153,6 @@ export async function searchByPhoto<T extends Found>(token: string, listing: Lis
   };
   // Her brand by eBay's own field, or else by the title.
   const named = (title: string) => p.brand.every((w) => titleWords(title).has(w));
-  let near = pick(inside, (t) => (brands.length > 0 || named(t)) && !isOtherBox(t, p));
-  // eBay knows her "Kenneth Cole New York" boots, and gives none by photo.
-  if (brands.length && near.length < TOO_FEW) {
-    const more = pick(await Promise.allSettled([ask(photos[0], true, false)]), named);
-    near = [...near, ...more.filter((h) => !near.some((x) => x.item.itemId === h.item.itemId))];
-  }
+  const near = pick(inside, (t) => (brands.length > 0 || named(t)) && !isOtherBox(t, p));
   return { wide: pick([everywhere], (t) => isHerKind(t, p) && !isOtherBox(t, p)), near };
 }
