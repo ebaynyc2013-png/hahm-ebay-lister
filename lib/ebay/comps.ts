@@ -12,7 +12,7 @@ import { boundedFetch } from "@/lib/network";
 import { EBAY_CURRENCY, EBAY_MARKETPLACE_ID } from "./config";
 import type { CompsSource, CompsSummary, ListingResult } from "@/lib/types";
 import { rankByLook, searchByPhoto, type PhotoHit } from "./photo-match";
-import { closest, isOwnListing, looseScore, matchLevel, matchProfile, matchQueries, titleWords, type MatchLevel } from "./price-match";
+import { closest, isOwnListing, looseScore, matchLevel, matchProfile, matchQueries, otherLabel, titleWords, type MatchLevel } from "./price-match";
 
 const EBAY_BROWSE_SEARCH =
   "https://api.ebay.com/buy/browse/v1/item_summary/search";
@@ -373,7 +373,7 @@ export async function searchComps(
     const twin = `${title.toLowerCase().trim()}|${it.price?.value}`;
     if (seen.has(twin)) return false;
     seen.add(twin);
-    return !isOwnListing(title, profile);
+    return !isOwnListing(title, profile) && !otherLabel(title, profile);
   });
   const candidates = distinct.filter((it) => {
     const title = String(it.title || "");

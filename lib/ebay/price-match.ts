@@ -137,7 +137,7 @@ export interface MatchProfile {
   codes: string[];
   /** The item's own name: radiant elegance; bonbi. */
   name: string[];
-  /** That name or number as she wrote it, to show why a listing counts as the same model. */
+  /** That name and those numbers as she wrote them, to show why a listing counts as the same model. */
   model: string[];
   /** Every word her title and search phrases say of it, for telling listings apart. */
   telling: string[];
@@ -207,7 +207,7 @@ export function matchProfile(l: ListingResult): MatchProfile {
     kind,
     codes,
     name,
-    model: codes.length ? codes.map((c) => c.toUpperCase()) : name.map(asWritten),
+    model: [...(name.length ? [name.map(asWritten).join(" ")] : []), ...codes.map((c) => c.toUpperCase())],
     telling: [...new Set([...title, ...phrases.flat()])].filter((w) => !skip(w) && w.length > 2 && !/^\d+$/.test(w) && !["women", "womens", "with", "and", "size", "the", "for"].includes(w)),
     core: both.filter((w) => !/^\d+$/.test(w)),
     known,
@@ -319,14 +319,21 @@ export function brandSpellings(onEbay: string[], brand: string): string[] {
   if (!hers) return [];
   const exact = onEbay.filter((v) => key(v) === hers);
   if (exact.length) return exact.slice(0, 5);
-  // "Pucci" is "Emilio Pucci": one word more, never one word less.
+  // "Pucci" is "Emilio Pucci": one word more, and only when no other brand is
+  // as near ("Chloe" is neither "Chase + Chloe" nor "See by Chloé").
   const own = hers.split(" ");
-  return onEbay
-    .filter((v) => {
-      const k = key(v).split(" ");
-      return k.length === own.length + 1 && own.every((w) => k.includes(w));
-    })
-    .slice(0, 3);
+  const near = onEbay.filter((v) => {
+    const k = key(v).split(" ");
+    return k.length === own.length + 1 && own.every((w) => k.includes(w));
+  });
+  return new Set(near.map(key)).size === 1 ? near : [];
+}
+
+/** "Chase + Chloe" in a title is another brand than her "Chloe". */
+export function otherLabel(title: string, p: MatchProfile): boolean {
+  if (!p.brand.length) return false;
+  const plain = title.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  return new RegExp(`[a-z]\\s*[+&]\\s*${p.brand[0]}\\b`).test(plain);
 }
 
 /**

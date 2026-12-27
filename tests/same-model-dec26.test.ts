@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { searchComps } from "@/lib/ebay/comps";
 import { rankByLook } from "@/lib/ebay/photo-match";
-import { brandSpellings, matchLevel, matchProfile, matchQueries } from "@/lib/ebay/price-match";
+import { brandSpellings, matchLevel, matchProfile, matchQueries, otherLabel } from "@/lib/ebay/price-match";
 import { similarKey, similarPhotos, similarToSearch } from "@/lib/similar-listings";
 import type { ItemGroup, ListingResult } from "@/lib/types";
 
@@ -35,25 +35,33 @@ describe("her model by its name", () => {
     expect(matchLevel("Michael Kors Shirley Black Suede D'Orsay Pumps Crystal Buckle", p)).toBe(null);
     expect(matchQueries(named, p)[0]).toMatch(/kors horton$/i);
   });
+  it("shows the name and the number when both are known", () => {
+    const ring = { title: "Pandora Clear CZ Radiant Elegance Ring", description: "", brand: "Pandora", item_type: "Ring", search_terms: ["Pandora Radiant Elegance ring"], item_specifics: { Model: "190986CZ" } } as unknown as ListingResult;
+    expect(matchProfile(ring).model).toEqual(["Radiant Elegance", "190986CZ"]);
+  });
   it("is never an aesthetic at the end of a title", () => {
     expect(matchProfile({ ...pumps, title: `${pumps.title.replace(" Western", "")} Coquette` } as ListingResult).model).toEqual([]);
   });
 });
 
 describe("eBay's search by photo", () => {
-  it("puts the shoe with her studs and buckle before plain black pumps", () => {
-    const titles = [
-      "Michael Kors Women's Size 6M Black Suede Beaded Slip on Pump Heels Shoes",
-      "Michael Kors Black Suede Pointed Toe Pumps",
-      "Michael Kors Flex Black Suede Pointed Toe Stiletto Pumps",
-      "Michael Kors Dorothy Flex D'orsay Glitter Chain Mesh",
-      "Michael Kors Shirley Suede D'Orsay Crystal Buckle Pumps Black Old Money 8",
-      "Michael Kors Black Suede D'Orsay Pointed Toe Pump",
-      "Michael Kors Keke Pump Women's 7 M",
-      HORTON,
-    ];
-    const hits = titles.map((title, i) => ({ item: title, title, rank: i * 6 }));
-    expect(rankByLook(hits, matchProfile(pumps))[0].title).toBe(HORTON);
+  it("brings the shoe with her studs and buckle up from the 36th place", () => {
+    // eBay's order for her photo, 26 Dec 2026; the gaps are other plain pumps.
+    const named: Record<number, string> = {
+      0: "Michael Kors Shirley Suede D'Orsay Crystal Buckle Pumps Black Old Money 8",
+      1: "Michael Kors Women's Size 6M Black Suede Beaded Slip on Pump Heels Shoes",
+      2: "Michael Michael Kors Women’s Black Shirley Suede Mid Heel Pumps - Size 8",
+      3: 'Michael Michael Kors "Viola"Black Suede w/Crystal Brooch Accent Pumps Sz.10 $160',
+      4: "Michael Kors Shirley Black Suede D'Orsay Pumps Crystal Buckle Holiday EUC 8",
+      9: "Michael Kors Dorothy Flex D'orsay Glitter Chain Mesh",
+      10: "GUC Michael Kors Black Suede Ava Pumps With Gold Studded Detail 9.5.  Sharp!",
+      35: HORTON,
+    };
+    const hits = Array.from({ length: 60 }, (_, rank) => {
+      const title = named[rank] ?? `Michael Kors Flex Black Suede Pointed Toe Pumps ${rank}`;
+      return { item: title, title, rank };
+    });
+    expect(rankByLook(hits, matchProfile(pumps)).slice(0, 4).map((h) => h.title)).toContain(HORTON);
   });
   it("uses eBay's own spelling of the brand", () => {
     const list = ["Chloé", "See by Chloé", "Michael Kors", "MICHAEL Michael Kors", "Michael Stars", "Emilio Pucci", "Coach", "Coach New York"];
@@ -62,6 +70,10 @@ describe("eBay's search by photo", () => {
     expect(brandSpellings(list, "Pucci")).toEqual(["Emilio Pucci"]);
     expect(brandSpellings(list, "Coach")).toEqual(["Coach"]);
     expect(brandSpellings(list, "Unknown Label")).toEqual([]);
+    expect(brandSpellings(["Chase + Chloe", "See by Chloé"], "Chloe")).toEqual([]);
+    const chloe = matchProfile({ title: "Chloe Yellow Leather Sandals", description: "", brand: "Chloe", item_type: "Sandals" } as unknown as ListingResult);
+    expect(otherLabel("Chase + Chloe Yellow Block Heel Sandals 6.5", chloe)).toBe(true);
+    expect(otherLabel("New Chloé Brown Leather Sandals", chloe)).toBe(false);
   });
 });
 

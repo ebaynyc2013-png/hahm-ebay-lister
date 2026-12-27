@@ -45,7 +45,7 @@ export function SimilarOnEbay({ group: g, looking, failed }: { group: ItemGroup;
   const looks = (c?.looks ?? []).slice(0, SHOWN - same.length);
   const shown = new Set([...same, ...looks].map((s) => s.id));
   const byWords = [...(c?.sources ?? []), ...(c?.more ?? [])].filter((s) => !shown.has(s.id)).slice(0, Math.max(0, FILL_TO - shown.size));
-  const model = (c?.model ?? []).join(" ");
+  const model = (c?.model ?? []).map((m) => `“${m}”`).join(" or ");
   const branded = Boolean(g.listing?.brand?.trim()) && !/^(?:no\s?brand|unbranded|unknown|handmade)$/i.test(g.listing!.brand!.trim());
   if (!same.length && !looks.length && !byWords.length) {
     const text = looking
@@ -68,11 +68,11 @@ export function SimilarOnEbay({ group: g, looking, failed }: { group: ItemGroup;
         {looking ? " (looking again…)" : failed ? " (eBay did not answer after your last change)" : ""}
       </p>
       {same.length > 0 ? (
-        <Row label={`Same model: ${model ? `“${model}” is in the title` : "the same product code"}. Color and size may differ.`} list={same} />
+        <Row label={`Same model by ${model ? `name or number: ${model} is in the title` : "product code"}. Color, size or version may differ.`} list={same} />
       ) : c?.model && branded ? (
         <p className="hint">
           {model
-            ? `Same model: no other listing with “${model}” on eBay right now.`
+            ? `Same model: no other listing says ${model} on eBay right now.`
             : "Same model: its name is not known yet. If you see your model below, add its name to your title, and this list will look for it."}
         </p>
       ) : null}
