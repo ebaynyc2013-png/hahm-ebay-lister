@@ -175,6 +175,32 @@ export function withoutDeletedGroups<T extends { id: string }>(
   return gone.size ? groups.filter((g) => !gone.has(g.id)) : [...groups];
 }
 
+/**
+ * "Delete" beside a saved card, in the Drafts list or in History (Olya,
+ * 29 Dec 2026: "кольцо Пандора я удалила. Но оно все еще в моих драфтах. Мне
+ * нужно, чтобы когда я удаляю, оно уходило"). The card left this browser, but
+ * nothing remembered that she had deleted it: a browser that still had the
+ * item on its work screen wrote the card again a few seconds later, and the
+ * draft was back in every browser.
+ *
+ * The work screen after such a Delete. The id is remembered as deleted, the
+ * way "Удалить черновик" remembers it, so no browser and no copy in the cloud
+ * brings it back. An item on the screen with that id and a text leaves with
+ * it. One with no text yet (its photos are only sorted) stays as a new item,
+ * so her sorted photos are not scattered. The same `groups` back when the
+ * screen has no such item.
+ */
+export function workAfterCardDeleted<T extends { id: string; listing?: unknown }>(
+  work: { groups: T[]; deletedGroupIds?: readonly string[] },
+  id: string,
+  newId: () => string,
+): { groups: T[]; deletedGroupIds: string[] } {
+  const groups = work.groups.some((g) => g.id === id)
+    ? work.groups.flatMap((g) => (g.id !== id ? [g] : g.listing ? [] : [{ ...g, id: newId() }]))
+    : work.groups;
+  return { groups, deletedGroupIds: mergeErased(work.deletedGroupIds, [id]) };
+}
+
 /** Where the drafts screen opens: the asked-for draft, else the first not posted. */
 export function draftOpenIndex(
   groups: readonly Pick<ItemGroup, "id" | "postStatus">[],
