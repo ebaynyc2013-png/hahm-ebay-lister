@@ -23,6 +23,7 @@ import {
   photosToErase,
   withoutDeletedGroups,
   withoutErased,
+  workAfterCardDeleted,
 } from "@/lib/erase-card";
 import { PhotoRemoveWindow } from "./PhotoRemoveWindow";
 import { draftPhotosToFind, mayGoBack, photosToFetch, putBackFound } from "@/lib/photo-repair";
@@ -661,6 +662,9 @@ export default function Home() {
       const gone = new Set(ids);
       await deleteFromHistory(entry.id);
       const left = withoutErased(gone, photosRef.current, orphanIdsRef.current, work);
+      // Remembered as deleted too (Olya, 29 Dec 2026), so a browser that still
+      // has the item on its work screen does not write the card again.
+      setDeletedGroupIds((prev) => mergeErased(prev, [entry.id]));
       setGroups(work);
       setPhotos(left.photos);
       setOrphanIds(left.orphanIds);
@@ -729,10 +733,32 @@ export default function Home() {
     }
   };
 
+  /**
+   * "Delete" beside a card, in the Drafts list or in History. The card goes
+   * from History and is remembered as deleted (Olya, 29 Dec 2026: "кольцо
+   * Пандора я удалила. Но оно все еще в моих драфтах"), so no other browser
+   * and no copy in the cloud brings it back. Before, only the card went: a
+   * browser that still had the item on its work screen wrote it again.
+   */
   const removeFromHistory = async (entry: HistoryEntry) => {
+    // An item being written, waiting in the cheap queue or being posted has
+    // no Delete. If one got here all the same, it is left alone.
+    const live = groupsRef.current.find((g) => g.id === entry.id);
+    if (
+      live &&
+      (inFlight.current.has(live.id) ||
+        live.status === "writing" ||
+        live.status === "queued" ||
+        live.postStatus === "posting")
+    )
+      return;
     try {
       await deleteFromHistory(entry.id);
-      setHistory(await loadHistory());
+      const cards = await loadHistory();
+      setDeletedGroupIds((prev) => mergeErased(prev, [entry.id]));
+      setGroups((prev) => workAfterCardDeleted({ groups: prev }, entry.id, newId).groups);
+      setHistory(cards);
+      note("delete card");
     } catch (e) {
       setHistoryError((e as Error).message);
     }
@@ -2197,7 +2223,12 @@ export default function Home() {
   const reviewOrphans = useMemo(() => reviewOrphanIds(orphanIds, historyIds), [orphanIds, historyIds]);
   const itemsGroups = useMemo(() => itemsScreenGroups(groups), [groups]);
   // "Drafts": all that is not on eBay yet; "History": only what is (24 Dec 2026).
-  const lists = useMemo(() => draftsAndPublished(groups, history), [groups, history]);
+  // A card deleted for good is not listed in the moment between another
+  // browser sending it again and this page deleting it again (29 Dec 2026).
+  const lists = useMemo(
+    () => draftsAndPublished(groups, withoutDeletedGroups(history, deletedGroupIds)),
+    [groups, history, deletedGroupIds],
+  );
   /** Open an item that is on the drafts screen already; nothing is replaced. */
   const openOnScreen = (id: string) => {
     setDraftFocus({ id, at: Date.now() });
