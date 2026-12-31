@@ -260,6 +260,7 @@ export function DraftScreen(p: Props) {
         photoLimit={p.photoLimit}
         onWriteWaiting={p.onWriteWaiting}
         waitingCount={waiting}
+        otherShipping={() => groups.filter((x) => x.id !== g.id).map((x) => x.shipping)}
       />
 
       <SaveToHistory key={`save-${g.id}`} onSave={() => p.onSaveHistory(g.id)} />

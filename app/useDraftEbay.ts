@@ -7,6 +7,8 @@ import { loadRules, rulesToSend } from "@/lib/listing-memory";
 import type { CategoryOption, ItemGroup, Photo } from "@/lib/types";
 import type { AccountOptions } from "@/lib/ebay/publish";
 import { applyShippingDefaults } from "@/lib/shipping-defaults";
+import { loadPolicyChoices } from "@/lib/policy-memory";
+import type { ShippingSelection } from "@/lib/validation";
 import { apiPost } from "@/lib/api-client";
 import { similarKey, similarPhotos, similarToSearch } from "@/lib/similar-listings";
 import { categorySearchFrom, restartForCategory, wordsToSearch } from "@/lib/category-words";
@@ -19,6 +21,8 @@ export function useDraftEbay(
   photoById: (id: string) => Photo | undefined,
   onGroupEdit: (id: string, patch: Partial<ItemGroup>) => void,
   accountKey = 0,
+  /** What her other items have in the policy menus (31 Dec 2026). */
+  otherShipping?: () => (Partial<ShippingSelection> | undefined)[],
 ) {
   const [busy, setBusy] = useState(false);
   const [switching, setSwitching] = useState(false);
@@ -26,6 +30,8 @@ export function useDraftEbay(
   const [error, setError] = useState("");
   const latest = useRef(g);
   latest.current = g;
+  const others = useRef(otherShipping);
+  others.current = otherShipping;
   // Once per card and eBay account: another account has other policies.
   const defaultsRequested = useRef<number | null>(null);
   useEffect(() => {
@@ -203,8 +209,15 @@ export function useDraftEbay(
       const d = await r.json();
       if (!d.ok) throw new Error(d.error);
       setOptions(d.options);
+      // Returns, Payment and Ship from fill by themselves: the only option, her
+      // last pick, or what her other items have. Shipping stays hers to pick
+      // (the seller, 31 Dec 2026). Her picks unread: the menus wait as before.
+      const remembered = await loadPolicyChoices().catch(() => []);
       const current = latest.current;
-      const shipping = applyShippingDefaults(current.shipping ?? {}, d.options);
+      const shipping = applyShippingDefaults(current.shipping ?? {}, d.options, {
+        remembered,
+        others: others.current?.(),
+      });
       if (JSON.stringify(shipping) !== JSON.stringify(current.shipping ?? {}))
         onGroupEdit(g.id, { shipping });
     } catch (e) {

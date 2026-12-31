@@ -34,6 +34,8 @@ import { CopyButton } from "./CopyButton";
 import { OtherShopsTags } from "./OtherShopsTags";
 import { SimilarOnEbay } from "./SimilarOnEbay";
 import { useDraftEbay } from "./useDraftEbay";
+import { rememberPolicyChoice } from "@/lib/policy-memory";
+import type { ShippingSelection } from "@/lib/validation";
 import { reviseListing, showCost } from "./reviseClient";
 import { stepCostLines } from "@/lib/usage-steps";
 import { stepTimeLines } from "@/lib/step-times";
@@ -90,6 +92,11 @@ interface Props {
    */
   onWriteWaiting?: () => void;
   waitingCount?: number;
+  /**
+   * What her other items have in the policy menus: Returns, Payment and Ship
+   * from of a new draft follow them (the seller, 31 Dec 2026).
+   */
+  otherShipping?: () => (Partial<ShippingSelection> | undefined)[];
 }
 
 export function DraftCard(props: Props) {
@@ -136,7 +143,7 @@ export function DraftCard(props: Props) {
   return <DraftBody {...props} />;
 }
 
-function DraftBody({ group: g, photoById, accountKey, onGroupEdit, onEdit, onRenameSku, onRetry, onRestorePrevious, onAddPhotos, photoLimit }: Props) {
+function DraftBody({ group: g, photoById, accountKey, onGroupEdit, onEdit, onRenameSku, onRetry, onRestorePrevious, onAddPhotos, photoLimit, otherShipping }: Props) {
   // Photos just added to this item: until she answers, ask whether to
   // re-analyze — a new photo (a tag, a mark) can change the listing.
   const [justAdded, setJustAdded] = useState(0);
@@ -149,7 +156,7 @@ function DraftBody({ group: g, photoById, accountKey, onGroupEdit, onEdit, onRen
     if (n) setJustAdded((x) => x + n);
     if (addInput.current) addInput.current.value = "";
   };
-  const d = useDraftEbay(g, photoById, onGroupEdit, accountKey);
+  const d = useDraftEbay(g, photoById, onGroupEdit, accountKey, otherShipping);
   const l = d.l;
   // A draft prepared before 12 Dec 2026 may have no eBay condition: the one
   // matching its grade is chosen once, as Prepare now does (the seller, 12
@@ -857,7 +864,11 @@ function DraftBody({ group: g, photoById, accountKey, onGroupEdit, onEdit, onRen
               <span>{label}</span>
               <select
                 value={g.shipping?.[key] ?? ""}
-                onChange={(e) => onGroupEdit(g.id, { shipping: { ...g.shipping, [key]: e.target.value } })}
+                onChange={(e) => {
+                  onGroupEdit(g.id, { shipping: { ...g.shipping, [key]: e.target.value } });
+                  // Her pick in Returns, Payment or Ship from goes into every later draft (31 Dec 2026).
+                  void rememberPolicyChoice(key, e.target.value).catch(() => {});
+                }}
               >
                 <option value="">Select…</option>
                 {!d.options && g.shipping?.[key] && <option value={g.shipping[key]}>{g.shipping[key]} (saved)</option>}
