@@ -14,6 +14,7 @@ import {
   keepSearchedOnly,
   lookupMessage,
   needsLookup,
+  skippedLookup,
   searchedTitles,
   searchedUrls,
   type ProductLookup,
@@ -46,9 +47,9 @@ async function handle(req: NextRequest) {
   } catch {
     return NextResponse.json({ ok: false, error: "This draft could not be read." }, { status: 400 });
   }
-  // No brand, Unbranded, Handmade: not searched, nothing spent.
+  // Only Pandora is searched (31 Dec 2026); any other item: nothing spent.
   if (!needsLookup(listing))
-    return NextResponse.json({ ok: true, lookup: { status: "skipped" } satisfies ProductLookup, usage: [] });
+    return NextResponse.json({ ok: true, lookup: skippedLookup(listing), usage: [] });
   const small = routerImagesSchema.safeParse(body.images ?? []);
   const photos = (small.success ? small.data : [])
     .slice(0, MAX_PHOTOS)

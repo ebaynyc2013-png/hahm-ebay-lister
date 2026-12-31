@@ -1,5 +1,5 @@
-// Finding the item online (the seller, 12 Nov 2026): for every item she
-// loads, the writer searches the web — at most 3 searches — for THIS item's
+// Finding the item online (the seller, 12 Nov 2026; since 31 Dec 2026 only for
+// Pandora): the writer searches the web — at most 3 searches — for THIS item's
 // page on the brand's own site or a big store (Saks, Bloomingdale's,
 // Nordstrom, Neiman Marcus…). Found: its facts go into the listing at once
 // and the screen says what changed and where from. Not found exactly: similar
@@ -26,6 +26,8 @@ export interface PriceLink extends LookupLink {
 
 export interface ProductLookup {
   status: "searching" | "skipped" | "found" | "similar" | "not_found" | "error";
+  /** Skipped because the paid search is off for this brand, not because there was no brand. */
+  brandOff?: boolean;
   source?: LookupLink & { site: string };
   product_name?: string;
   model_name?: string;
@@ -83,12 +85,22 @@ export function isListPage(url: string): boolean {
 }
 
 /**
- * No brand, Unbranded or Handmade: no store sells it under a name, so it is
- * not searched at all — no cost (the seller, 13 Nov 2026).
+ * The brands the paid online search still runs for: only Pandora (the seller,
+ * 31 Dec 2026). The free eBay search under Price does not depend on this and
+ * runs for every item.
  */
+const SEARCHED_BRANDS = /\bpandora\b/i;
+
+/** Whether the paid online search runs for this item. */
 export function needsLookup(l: Pick<ListingResult, "brand">): boolean {
+  return SEARCHED_BRANDS.test(String(l.brand ?? ""));
+}
+
+/** The card's record of an item that was not searched, and why. */
+export function skippedLookup(l: Pick<ListingResult, "brand">): ProductLookup {
   const b = String(l.brand ?? "").trim();
-  return Boolean(b) && !/^(?:unbranded|handmade|hand[\s-]?made|unknown|no brand|n\/?a)\b/i.test(b);
+  const named = Boolean(b) && !/^(?:unbranded|handmade|hand[\s-]?made|unknown|no brand|n\/?a)\b/i.test(b);
+  return named ? { status: "skipped", brandOff: true } : { status: "skipped" };
 }
 
 export const LOOKUP_RULES = `You find ONE resale item online, to make its eBay listing exact and to show the seller what it sells for. You see small photos of the item and what was already written about it.
