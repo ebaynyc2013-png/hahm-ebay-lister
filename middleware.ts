@@ -30,6 +30,12 @@ export function middleware(request: NextRequest) {
   // the inline <script> tags it generates during SSR (hydration, RSC payload).
   const requestHeaders = new Headers(request.headers);
   requestHeaders.set("x-nonce", nonce);
+  // Next.js takes the nonce for its own <script> tags from the policy on the
+  // REQUEST (its guide sets it on both). Until 30 Dec 2026 only the response
+  // carried it and the host passed it on to the page; when that stopped, no
+  // script had the nonce, the browser refused every one of them, and the
+  // lister stayed on "Restoring saved work…" in every browser (Olya, 30 Dec).
+  requestHeaders.set("Content-Security-Policy", csp);
 
   const response = NextResponse.next({
     request: { headers: requestHeaders },
