@@ -76,7 +76,6 @@ describe("lookup of 13 Nov 2026: prices on every platform, no Amazon, no brand n
     expect(needsLookup({ brand: "" })).toBe(false);
     expect(needsLookup({ brand: "Unbranded" })).toBe(false);
     expect(needsLookup({ brand: "Handmade" })).toBe(false);
-    expect(needsLookup({ brand: "Stella & Dot" })).toBe(true);
   });
   it("the rules name the stores and the platforms, and forbid Amazon", async () => {
     const { LOOKUP_RULES } = await import("@/lib/product-lookup");

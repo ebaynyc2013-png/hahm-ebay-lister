@@ -43,7 +43,7 @@ import { accessHeaders, apiPost } from "@/lib/api-client";
 import { pacificToIso } from "@/lib/pacific-time";
 import { getAnalysisModel, getSortModel } from "@/lib/model-preferences";
 import { ANALYSIS_PHOTO_BUDGET, fitPhotosForAnalysis, resizeImage } from "@/lib/resize";
-import { lookupEvidence, lookupFacts, needsLookup, type ProductLookup } from "@/lib/product-lookup";
+import { lookupEvidence, lookupFacts, needsLookup, skippedLookup, type ProductLookup } from "@/lib/product-lookup";
 import { reviseListing } from "./reviseClient";
 import type { CategoryPick } from "@/lib/category-pick";
 import type { StepTiming } from "@/lib/step-times";
@@ -1536,9 +1536,9 @@ export default function Home() {
         let lookup: ProductLookup | undefined;
         // Its cost goes into the card's total too (13 Nov 2026).
         const lookupUsage: NonNullable<ItemGroup["usage"]> = [];
-        // No brand, Unbranded, Handmade: not searched, nothing spent.
+        // Only Pandora is searched (31 Dec 2026); any other item: nothing spent.
         const searchStarted = Date.now();
-        if (!needsLookup(written)) lookup = { status: "skipped" };
+        if (!needsLookup(written)) lookup = skippedLookup(written);
         else {
           setGroups((prev) =>
             prev.map((g) => (g.id === groupId ? { ...g, lookup: { status: "searching" } } : g)),

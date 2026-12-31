@@ -530,7 +530,13 @@ function LookupBox({ lookup: r }: { lookup: ProductLookup }) {
           {cost}
         </p>
       )}
-      {r.status === "skipped" && <p className="hint">Not searched online — there was no brand when it was written.</p>}
+      {r.status === "skipped" && (
+        <p className="hint">
+          {r.brandOff
+            ? "Paid online search is off for this brand — it runs only for Pandora."
+            : "Not searched online — there was no brand when it was written."}
+        </p>
+      )}
       {r.status === "error" && <p className="warn">Online search did not work: {r.error}</p>}
     </div>
   );
